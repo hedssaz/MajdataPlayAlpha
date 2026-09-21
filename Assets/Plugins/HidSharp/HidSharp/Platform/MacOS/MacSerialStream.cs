@@ -325,13 +325,13 @@ namespace HidSharp.Platform.MacOS
         }
         public sealed override bool DtrEnable
         {
-            get => throw new NotImplementedException();
-            set => throw new NotImplementedException();
+            get => _ser.DtrEnable;
+            set => _ser.SetDtrEnable(value, _lock, ref _settingsChanged);
         }
         public sealed override bool RtsEnable
         {
-            get => throw new NotImplementedException();
-            set => throw new NotImplementedException();
+            get => _ser.RtsEnable;
+            set => _ser.SetRtsEnable(value, _lock, ref _settingsChanged);
         }
     }
 }
