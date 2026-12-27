@@ -30,6 +30,7 @@ namespace MajdataPlay
             new("Static/ChartInfo", 12f, 435f, 0.7f),
             new("Static/ChartAnalyzer", 0f, -420f, 0.42f),
             new("Static/Indicators", 0f, 0f, 1f),
+            new("Static/Indicators/Pause", -180f, -270f, 1f),
             new("Dynamic/ObjectRate", 22f, 310f, 1.2f),
             new("Dynamic/JudgmentDetail", 0f, 110f, 1.5f),
             new("Dynamic/FastLateDetail", 0f, -120f, 1.5f),

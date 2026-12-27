@@ -45,6 +45,18 @@ namespace MajdataPlay.Tests.Game.Scenes.GameScene
             Assert.That(PauseUI.GetButtonArea(1080, 1920, safeArea, new Rect(0, 1900, 1080, 450), 0), Is.EqualTo(corner));
         }
 
+        /// <summary>Checks that the notice in the corner of the frame is only hidden where the button is in the same place.</summary>
+        /// <param name="ringLeft">The left edge of the ring.</param>
+        /// <param name="expected">Whether the button is on the notice.</param>
+        [TestCase(0f, true)]
+        [TestCase(360f, false)]
+        public void IsOnNotice_WideScreen_DependsOnTheRing(float ringLeft, bool expected)
+        {
+            var button = PauseUI.GetButtonArea(2360, 1640, new Rect(0, 0, 2360, 1640), default, 0);
+
+            Assert.That(PauseUI.IsOnNotice(button, new Rect(ringLeft, 0, 1640, 1640)), Is.EqualTo(expected));
+        }
+
         /// <summary>Checks how the button is used on wide and tall screens.</summary>
         /// <param name="option">The setting.</param>
         /// <param name="width">The screen width.</param>

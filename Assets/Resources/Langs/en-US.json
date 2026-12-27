@@ -341,8 +341,6 @@
     "MAJSETTING_PROPERTY_ResolutionScale_DESC": "Set the actual resolution scale for recording.",
     "MAJSETTING_PROPERTY_AudioGain": "Recording Gain",
     "MAJSETTING_PROPERTY_AudioGain_DESC": "Scales the recorded mix from 0 (silent) to 1. Master volume affects playback only.",
-    "MAJSETTING_PROPERTY_FilterJudgement": "Filters move judgement areas",
-    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE, FLIP and MOVE map judgement to the nearest physical input region.",
     "MAJSETTING_PROPERTY_HoldReleases": "Forgive Hold Releases",
     "MAJSETTING_PROPERTY_HoldReleases_DESC": "Short releases of a hold, up to about 0.15 s, do not count.",
     "MAJSETTING_PROPERTY_JudgeProfile": "Input Leniency",

@@ -1367,7 +1367,8 @@ namespace MajdataPlay.Scenes.Game
             {
                 return;
             }
-            switch (_fnController.UpdateInputState(ref context, MajTimeline.DeltaTime, UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches.Count))
+            var fingers = UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.enabled ? UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches.Count : 0;
+            switch (_fnController.UpdateInputState(ref context, MajTimeline.DeltaTime, fingers))
             {
                 case FnController.FnAction.TrackSkip:
                     SkipTrack().Forget();

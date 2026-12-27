@@ -49,10 +49,10 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.SettingScene
         }
 
         /// <summary>
-        /// The rows a rendering preset shows: the preset, the two frame pacing options, the compatibility switch and the seven
+        /// The rows a rendering preset shows: the preset, the two frame pacing options, the compatibility switch and the eight
         /// runtime statistics and screen layout options.
         /// </summary>
-        private const int RenderingPresetRows = 11;
+        private const int RenderingPresetRows = 12;
 
         /// <summary>The rows compatibility mode shows, which are the rows of a preset without the preset selector.</summary>
         private const int RenderingCompatibilityRows = RenderingPresetRows - 1;
@@ -274,7 +274,7 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.SettingScene
             var menu = CreateMenu(_manager, rendering);
 
             // Custom chooses effects through UIOutlineMode, so the Refined-only UIBackdropStyle row stays hidden.
-            Assert.That(DisplayedCount(menu), Is.EqualTo(21));
+            Assert.That(DisplayedCount(menu), Is.EqualTo(22));
         }
 
         /// <summary>Checks that leaving compatibility mode restores the custom rows it hid and keeps the selected row.</summary>
