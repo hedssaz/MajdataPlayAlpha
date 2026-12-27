@@ -36,6 +36,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             if (IsFake) { UpdateFakeLifetime(); return; }
             using (UnityProfiler.Create("SlideDrop.OnPreUpdate"))
             {
+                EndReplay();
                 SlideBarFadeIn();
                 SlideCheck();
             }
@@ -46,11 +47,16 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             using var alphaInput = NoteManager?.AlphaInput(0, this is ExtendSlideDrop extended && extended.Metadata?.IsAlphaPath == true);
             using (UnityProfiler.Create("SlideDrop.OnUpdate"))
             {
+                if (GamePause.IsReplaying)
+                {
+                    RestoreStars();
+                }
                 var starTransform = StarTransforms.Span[0];
 
                 if (GamePause.IsReplaying)
                 {
                     ReplaySlideBars();
+                    FollowReplay();
                     if (State is > NoteStatus.Inited and < NoteStatus.End && Stars.Span[0] is not null)
                     {
                         State = NoteStatus.Scaling;

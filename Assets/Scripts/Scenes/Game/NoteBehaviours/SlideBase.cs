@@ -371,7 +371,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 ? SLIDE_JUDGE_CLASSIC_FAST_SEG_1ST_PERFECT_MSEC
                 : (SLIDE_JUDGE_SEG_BASE_3RD_PERFECT_MSEC + MathF.Min(LastWaitTimeSec * 250, SLIDE_JUDGE_MAXIMUM_ALLOWED_EXT_LENGTH_MSEC)) * 0.333333f;
             var worst = IsClassic ? SLIDE_JUDGE_CLASSIC_LATE_SEG_3RD_GREAT_MSEC : SLIDE_JUDGE_SEG_3RD_GREAT_MSEC;
-            var end = SlideEnd.Decide(reached, ThisFrameSec, progress.Remaining == 0, Tracers.HasFinger(NoteManager.SlideFingers),
+            var end = SlideEnd.Decide(reached, ThisFrameSec, progress.Remaining == 0,
+                Tracers.HasFinger(NoteManager.SlideFingers),
                 JudgeTimingWithOffset + USERSETTING_TOUCHPANEL_OFFSET_SEC, best / 1000, worst / 1000);
             seconds = end ?? seconds;
             return end is not null;
@@ -399,6 +400,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             readonly SlideBase _slide;
             readonly SlideTracers? _tracers;
             readonly bool _isStarMoving;
+            readonly bool _isAnyFingerUsed;
 
             public SlideInput(SlideBase slide)
             {
@@ -406,13 +408,16 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 // Mines keep the arcade areas.
                 _tracers = slide.Rules.SlideCircles > 0 && !slide.IsMine ? slide.Tracers : null;
                 _isStarMoving = slide.ThisFrameSec >= slide.StarStartTiming;
+                // After a pause the fingers are new, so they could not trace the slide yet.
+                _isAnyFingerUsed = _tracers is not null && slide._replay is not null && slide.ThisFrameSec >= slide.Timing;
                 _tracers?.BeginFrame(slide.NoteManager.SlideFingers);
             }
 
             public bool IsPressed(SensorArea area, out bool isArcadePressed)
             {
                 isArcadePressed = _slide.NoteManager.CheckSensorStatusInThisFrame(area, SwitchStatus.On, true);
-                return _slide.NoteManager.IsTraced(area, _tracers, _isStarMoving) || isArcadePressed;
+                return _slide.NoteManager.IsTraced(area, _tracers, _isStarMoving) || isArcadePressed ||
+                    (_isAnyFingerUsed && _slide.NoteManager.IsSlideAreaPressed(area));
             }
         }
 
@@ -967,8 +972,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             var stars = Stars.Span;
             var starTransforms = StarTransforms.Span;
             var starRenderers = StarRenderers.Span;
+            _arrivedStars = new (GameObject?, Transform?, SpriteRenderer?)[3];
             for (var i = 0; i < 3; i++)
             {
+                _arrivedStars[i] = (stars[i], starTransforms[i], starRenderers[i]);
                 stars[i] = null;
                 starTransforms[i] = null;
                 starRenderers[i] = null;
@@ -989,6 +996,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
             SlideBarFadeInFlag = 0;
             SlideBarFadeIn();
+            // The arrows that were traced before the pause stay hidden.
+            for (var i = 0; i < LastHiddenSlideBarIndex; i++)
+            {
+                SlideBarRenderers[i].enabled = false;
+            }
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         protected void SlideBarFadeIn()

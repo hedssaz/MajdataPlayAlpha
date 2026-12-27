@@ -490,6 +490,22 @@ namespace MajdataPlay.IO
             }
         }
 
+        /// <summary>Starts the output again when the system stopped it, and logs its state.</summary>
+        /// <param name="isForced">Whether to stop it first, because it runs but nothing is heard. All sounds stop then.</param>
+        internal static void RestartOutput(bool isForced)
+        {
+            if (MajEnv.SystemSettings.Audio.Backend != SoundBackendOption.BassSimple)
+            {
+                return;
+            }
+            if (isForced)
+            {
+                Bass.Stop();
+            }
+            var hasStarted = Bass.Start();
+            MajDebug.LogInfo("Audio", $"[Bass] Output started: {hasStarted} ({Bass.LastError}), stopped before: {isForced}");
+        }
+
         private void OnAppPause(object? sender, bool isPaused)
         {
 #if UNITY_ANDROID || UNITY_IOS
@@ -504,6 +520,7 @@ namespace MajdataPlay.IO
             else
             {
                 MajDebug.LogDebug("Application resumed, attempting to restore Bass output volume");
+                RestartOutput(false);
                 RefreshBassOutputGain();
                 Bass.GlobalMusicVolume = 10000;
                 Bass.GlobalSampleVolume = 10000;

@@ -156,17 +156,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 }
                 else
                 {
-                    var isNewInput = !_frameClicks.IsSameFrame(in clicks) &&
-                        (!_inputCleared || !_discardedClicks.IsSameFrame(in clicks));
-                    if (isNewInput)
-                    {
-                        _frameClicks = clicks;
-                        _inputCleared = false;
-                        Array.Clear(_buttonClickCursors, 0, _buttonClickCursors.Length);
-                        Array.Clear(_sensorClickCursors, 0, _sensorClickCursors.Length);
-                    }
-                    GameIOUpdate();
-                    UpdateTouchPresses(isNewInput);
+                    ReadInput(clicks);
                 }
                 _tapUpdater.OnPreUpdate();
                 _holdUpdater.OnPreUpdate();
@@ -187,6 +177,36 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
 #endif
             }
         }
+        /// <summary>Whether the fingers of this frame were read while the song plays again after a pause.</summary>
+        internal bool HasReplayInput { get; private set; }
+
+        /// <summary>Reads the fingers while the song plays again after a pause. No note is judged by them.</summary>
+        internal void ReadReplayInput() => ReadReplayInput(InputManager.ClicksInThisFrame);
+
+        /// <param name="clicks">The read-only input frame.</param>
+        internal void ReadReplayInput(InputClickFrame.View clicks)
+        {
+            if (!USERSETTING_IS_AUTOPLAY)
+            {
+                ReadInput(clicks);
+                HasReplayInput = true;
+            }
+        }
+
+        void ReadInput(InputClickFrame.View clicks)
+        {
+            var isNewInput = !_frameClicks.IsSameFrame(in clicks) &&
+                (!_inputCleared || !_discardedClicks.IsSameFrame(in clicks));
+            if (isNewInput)
+            {
+                _frameClicks = clicks;
+                _inputCleared = false;
+                Array.Clear(_buttonClickCursors, 0, _buttonClickCursors.Length);
+                Array.Clear(_sensorClickCursors, 0, _sensorClickCursors.Length);
+            }
+            GameIOUpdate();
+            UpdateTouchPresses(isNewInput);
+        }
         [Il2CppSetOption(Option.NullChecks, false)]
         [Il2CppSetOption(Option.ArrayBoundsChecks, false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -201,6 +221,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 _touchHoldUpdater.OnUpdate();
                 _eachLineUpdater.OnUpdate();
                 _slideOKUpdater.OnUpdate();
+                HasReplayInput = false;
 #if UNITY_EDITOR || DEBUG
                 _updateElapsedMs = 0;
                 _updateElapsedMs += _tapUpdater.UpdateElapsedMs;

@@ -68,6 +68,26 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         protected readonly static Range<float> DEFAULT_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MinValue, ContainsType.Closed);
         protected readonly static Range<float> CLASSIC_HOLD_BODY_CHECK_RANGE = new Range<float>(float.MinValue, float.MaxValue, ContainsType.Closed);
 
+        /// <summary>The pause after which the finger came back, as its <see cref="GamePause.HoldGraceEndSec"/>.</summary>
+        float _returnedFromPause = float.NaN;
+
+        /// <summary>Gives the player time to put the finger back on a hold after a pause. A release after that is a normal one.</summary>
+        /// <param name="isPressed">Whether the hold is pressed in this frame.</param>
+        /// <returns>Whether the missing finger does not count as a release yet.</returns>
+        protected bool IsWaitingAfterPause(bool isPressed)
+        {
+            var graceEnd = GamePause.HoldGraceEndSec;
+            if (ThisFrameSec >= graceEnd)
+            {
+                return false;
+            }
+            if (isPressed)
+            {
+                _returnedFromPause = graceEnd;
+            }
+            return _returnedFromPause != graceEnd && GetRemainingTime() > 0;
+        }
+
         /// <summary>Reserves manual hold input from the head judgment window through the final body check.</summary>
         /// <param name="button">The ring button accepted by the note, or null for sensor-only holds.</param>
         protected void ReportHoldInput(ButtonZone? button)

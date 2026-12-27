@@ -63,6 +63,19 @@ namespace MajdataPlay.Scenes.Game.Judging
             return isAnyReached;
         }
 
+        /// <summary>Skips the areas that the slide itself has passed.</summary>
+        /// <param name="paths">The areas of the slide that are left.</param>
+        public void SkipTo(Memory<SlideArea>[] paths)
+        {
+            for (var i = 0; i < _left.Length; i++)
+            {
+                if (_left[i].Length > paths[i].Length)
+                {
+                    _left[i] = _left[i].Slice(_left[i].Length - paths[i].Length);
+                }
+            }
+        }
+
         /// <summary>Skips the areas that are left, because the next part of the slide goes on.</summary>
         public void Finish() => Array.Clear(_left, 0, _left.Length);
 

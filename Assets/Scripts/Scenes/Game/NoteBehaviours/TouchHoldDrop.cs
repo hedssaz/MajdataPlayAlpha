@@ -609,6 +609,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 AudioEffMana.PlayTouchHoldSound();
             }
 
+            var isWaitingAfterPause = IsWaitingAfterPause(NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On));
             if (!_bodyCheckRange.InRange(ThisFrameSec) || !NoteController.IsStart)
             {
                 if (_lastHeadState == HOLD_HEAD_STATE_JUDGED_AND_NOT_FEEDBACK && GetRemainingTime() < Length)
@@ -616,10 +617,14 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     EffectManager.PlayHoldEffect(SensorPos, JudgeResult);
                     _lastHeadState = HOLD_HEAD_STATE_JUDGED;
                 }
-                MeasureRelease(NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On) || BodyGroupInfo?.Percent > 0.5f);
+                MeasureRelease(NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On) || BodyGroupInfo?.Percent > 0.5f || isWaitingAfterPause);
                 return;
             }
             var on = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
+            if (isWaitingAfterPause)
+            {
+                return;
+            }
 
             if(BodyGroupInfo is not null)
             {

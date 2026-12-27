@@ -397,6 +397,18 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode.Support
             EffectPool.OnLateUpdate();
         }
 
+        /// <summary>Runs a frame of the replay after a pause, as the gameplay manager does.</summary>
+        /// <param name="sec">The chart time of the frame in seconds.</param>
+        public void StepReplay(float sec)
+        {
+            Controller.ThisFrameSec = sec;
+            PrepareInputFrame();
+            _hasDeliveredInputFrame = true;
+            NoteManager.ReadReplayInput(_clickFrame.AsReadOnly());
+            NoteManager.OnUpdate();
+            NoteManager.OnLateUpdate();
+        }
+
         /// <summary>Advances the raw input states and discards clicks delivered to the preceding frame.</summary>
         private void PrepareInputFrame()
         {

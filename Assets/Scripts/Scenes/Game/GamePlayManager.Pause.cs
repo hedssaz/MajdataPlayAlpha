@@ -1,3 +1,4 @@
+using MajdataPlay.Diagnostics;
 using MajdataPlay.IO;
 using MajdataPlay.Settings;
 using System;
@@ -44,6 +45,11 @@ namespace MajdataPlay.Scenes.Game
         (float SongSec, float PositionSec)? _videoStart;
         /// <summary>Whether the video has to continue when the replay reaches its start.</summary>
         bool _isVideoWaiting;
+        /// <summary>Whether the pause that begins comes from the system.</summary>
+        bool _isPausedBySystem;
+        MusicWatch _musicWatch;
+        int _musicRestarts;
+        const int MAX_MUSIC_RESTARTS = 5;
         /// <summary>Whether the music was started again after a pause.</summary>
         bool _isMusicRestarted;
 
@@ -52,6 +58,7 @@ namespace MajdataPlay.Scenes.Game
         void InitPause()
         {
             GamePause.IsReplaying = false;
+            GamePause.HoldGraceEndSec = float.NegativeInfinity;
             GameManager.OnAppFocus += OnAppFocus;
             GameManager.OnAppPause += OnAppPause;
             _pauseUI = gameObject.AddComponent<PauseUI>();
@@ -63,6 +70,7 @@ namespace MajdataPlay.Scenes.Game
             GameManager.OnAppFocus -= OnAppFocus;
             GameManager.OnAppPause -= OnAppPause;
             GamePause.IsReplaying = false;
+            GamePause.HoldGraceEndSec = float.NegativeInfinity;
             InputManager.GameplayExcludedArea = default;
             Time.timeScale = 1;
         }
@@ -86,14 +94,17 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>Pauses because the app is no longer in front.</summary>
         void PauseWithoutPlayer()
         {
+            _isPausedBySystem = true;
             // The system stops a phone or tablet app, so the play would be lost there in any case.
 #if !(UNITY_ANDROID || UNITY_IOS)
             if (!_userSettings.Game.PauseButton)
             {
+                _isPausedBySystem = false;
                 return;
             }
 #endif
             Pause();
+            _isPausedBySystem = false;
         }
 
         /// <summary>Opens the pause menu. Does nothing before the play started or after it ended.</summary>
@@ -126,6 +137,7 @@ namespace MajdataPlay.Scenes.Game
                 _wasPaused = true;
             }
             _pausedTimeSec = _thisFrameSec;
+            MajDebug.LogInfo("Pause", $"Paused at {_thisFrameSec:F2} s {(_isPausedBySystem ? "because the app is not in front" : "by the player")}, judging continues at {_pausedAtSec:F2} s");
             _countdownSec = null;
             _stateBeforePause = State;
             // The media controllers stop for this state.
@@ -150,6 +162,7 @@ namespace MajdataPlay.Scenes.Game
             {
                 return;
             }
+            MajDebug.LogInfo("Pause", "Continue was pressed");
             _countdownSec = PAUSE_COUNTS * PAUSE_COUNT_SEC;
             _pausedTimeSec = _pausedAtSec - PAUSE_REWIND_SEC;
             if (IsMusicStarted)
@@ -180,6 +193,7 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>Starts the song again from the pause menu.</summary>
         internal void RetryFromPause()
         {
+            MajDebug.LogInfo("Pause", $"Retry was pressed, paused at {_pausedAtSec:F2} s");
             LeavePause();
             FastRetry().Forget();
         }
@@ -187,6 +201,7 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>Returns to the song list from the pause menu.</summary>
         internal void ExitFromPause()
         {
+            MajDebug.LogInfo("Pause", $"Leave was pressed, paused at {_pausedAtSec:F2} s");
             LeavePause();
             SkipTrack(quickReturn: true).Forget();
         }
@@ -224,6 +239,7 @@ namespace MajdataPlay.Scenes.Game
             Time.timeScale = 1;
             State = _stateBeforePause;
             GamePause.IsReplaying = true;
+            MajDebug.LogInfo("Pause", $"Playing again from {_pausedTimeSec:F2} s");
             RestartMusic(_pausedTimeSec);
             _isVideoWaiting = _videoStart is not null;
 #if !UNITY_EDITOR && UNITY_STANDALONE
@@ -274,7 +290,24 @@ namespace MajdataPlay.Scenes.Game
                 return;
             }
             GamePause.IsReplaying = false;
+            GamePause.HoldGraceEndSec = _pausedAtSec + GamePause.HoldGraceSec;
             _pauseUI?.ShowButton();
+        }
+
+        /// <summary>Starts the music again when it stands still although it should play.</summary>
+        void WatchMusic()
+        {
+            var isPlaying = IsStart && State == GamePlayStatus.Running && !IsPracticeMode && IsMusicStarted &&
+                _musicRestarts < MAX_MUSIC_RESTARTS &&
+                _thisFrameSec * PlaybackSpeed < _audioSample!.Length.TotalSeconds - 1;
+            if (!_musicWatch.IsStuck(isPlaying ? _audioSample!.CurrentSec : null, MajTimeline.UnscaledDeltaTime))
+            {
+                return;
+            }
+            _musicRestarts++;
+            MajDebug.LogWarning("Audio", $"The music stands still at {_audioSample!.CurrentSec:F2} s, the song is at {_thisFrameSec:F2} s. Starting it again.");
+            AudioManager.RestartOutput(_musicRestarts > 1);
+            RestartMusic(_thisFrameSec);
         }
 
         void RememberVideoStart(float position)

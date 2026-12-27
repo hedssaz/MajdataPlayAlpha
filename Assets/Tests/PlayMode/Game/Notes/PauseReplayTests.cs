@@ -5,6 +5,7 @@ using MajdataPlay.IO;
 using MajdataPlay.Scenes.Game;
 using MajdataPlay.Scenes.Game.Notes;
 using MajdataPlay.Scenes.Game.Notes.Behaviours;
+using MajdataPlay.Settings;
 using MajdataPlay.Tests.Game.Notes.PlayMode.Support;
 using NUnit.Framework;
 using UnityEngine;
@@ -39,6 +40,7 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
         public void TearDown()
         {
             GamePause.IsReplaying = false;
+            GamePause.HoldGraceEndSec = float.NegativeInfinity;
             _rig.Dispose();
         }
 
@@ -97,6 +99,55 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
 
             Assert.That(hold.State, Is.EqualTo(NoteStatus.End));
             Assert.That(_rig.Counter.JudgeStats.HoldCriticalCount, Is.EqualTo(1));
+        }
+
+        /// <summary>Checks a hold of two seconds whose finger comes back some time after a pause in its middle.</summary>
+        /// <param name="mode">The judge mode.</param>
+        /// <param name="isTouchHold">Whether the note is a touch hold.</param>
+        /// <param name="missing">For how many frames after the pause the finger is missing.</param>
+        /// <param name="held">How many frames the finger then stays, or 0 to stay until the end.</param>
+        /// <param name="expected">Whether the hold is as good as without a pause.</param>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        [TestCase(JudgeModeOption.Classic, false, 0, 0, true, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Classic, false, 12, 0, true, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Classic, false, 60, 0, false, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Classic, false, 3, 3, false, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Modern, false, 12, 0, true, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Modern, false, 60, 0, false, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Classic, true, 12, 0, true, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Modern, true, 12, 0, true, ExpectedResult = null)]
+        [TestCase(JudgeModeOption.Modern, true, 60, 0, false, ExpectedResult = null)]
+        public IEnumerator Hold_WaitsForTheFingerAfterAPause(JudgeModeOption mode, bool isTouchHold, int missing, int held, bool expected)
+        {
+            const float frame = 1 / 60f;
+            NoteTestEnvironment.SetDeltaTime(frame);
+            _rig.UserSettings.Judge.Mode = mode;
+            NoteDrop hold = isTouchHold
+                ? _rig.SpawnTouchHold(GameplayRig.TouchHoldInfo(SensorArea.C, timing: 1f, length: 2f))
+                : _rig.SpawnHold(GameplayRig.HoldInfo(timing: 1f, length: 2f));
+            yield return null;
+            var wasOn = false;
+            for (var i = -18; i <= 30; i++)
+            {
+                Step(i, i >= 0);
+            }
+            Replay(0.05f, 1.5f);
+            GamePause.HoldGraceEndSec = 1.5f + GamePause.HoldGraceSec;
+            wasOn = false;
+            for (var i = 30; i < 170; i++)
+            {
+                Step(i, i >= 30 + missing && i < 120 && (held == 0 || i < 30 + missing + held));
+            }
+            Assert.That(hold.State, Is.EqualTo(NoteStatus.End));
+            Assert.That(PrivateMember.GetField<JudgeGrade>(hold, "JudgeResult"), expected ? Is.EqualTo(JudgeGrade.Perfect) : Is.Not.EqualTo(JudgeGrade.Perfect));
+
+            void Step(int index, bool isOn)
+            {
+                _rig.SetSensor(isTouchHold ? SensorArea.C : SensorArea.A1, wasOn ? SwitchStatus.On : SwitchStatus.Off, isOn ? SwitchStatus.On : SwitchStatus.Off);
+                wasOn = isOn;
+                _rig.Step(1 + (index * frame));
+            }
         }
 
         /// <summary>Checks a touch.</summary>

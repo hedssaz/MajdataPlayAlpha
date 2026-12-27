@@ -17,7 +17,8 @@ namespace MajdataPlay.Scenes.Game.Judging
     }
 
     /// <summary>
-    /// Finds the fingers that trace a slide. Only they can press its larger areas.
+    /// Finds the fingers that trace a slide. Unless <see cref="JudgeRules.SlideAnyFinger"/> is set, only they can press its
+    /// larger areas.
     /// </summary>
     /// <remarks>
     /// With larger areas for every finger, a hand that plays the notes beside a slide advances it by accident. A finger
@@ -69,6 +70,42 @@ namespace MajdataPlay.Scenes.Game.Judging
                 isPressed |= isStarMoving && index >= 0 && _tracers[index].HasMoved && (finger.Traced & bit) != 0;
             }
             return isPressed;
+        }
+
+        /// <summary>Lets the fingers on the round area of a zone trace the slide, as if they had traced it before.</summary>
+        public void Add(IReadOnlyList<SlideFinger> fingers, int zone)
+        {
+            for (var i = 0; i < fingers.Count; i++)
+            {
+                var finger = fingers[i];
+                if ((finger.Traced & NoteZone.Bit(zone)) == 0)
+                {
+                    continue;
+                }
+                var tracer = new Tracer { Id = finger.Id, Start = finger.Position, HasMoved = true };
+                var index = IndexOf(finger.Id);
+                if (index < 0)
+                {
+                    _tracers.Add(tracer);
+                }
+                else
+                {
+                    _tracers[index] = tracer;
+                }
+            }
+        }
+
+        /// <summary>Checks whether any finger is on the round area of a zone.</summary>
+        public static bool IsPressed(IReadOnlyList<SlideFinger> fingers, int zone)
+        {
+            for (var i = 0; i < fingers.Count; i++)
+            {
+                if ((fingers[i].Traced & NoteZone.Bit(zone)) != 0)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Checks whether a finger that traces the slide is still on the screen.</summary>

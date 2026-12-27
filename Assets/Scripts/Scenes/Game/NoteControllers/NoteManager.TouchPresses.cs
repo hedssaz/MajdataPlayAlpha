@@ -164,6 +164,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             tracers is not null && _touchPresses is { } presses && !AlphaNoiseInputGate.IsBlocked(area) &&
             tracers.Check(presses.SlideFingers, NoteZone.FromTouch(area), isStarMoving);
 
+        /// <summary>Checks whether any finger is on the round area of a slide.</summary>
+        internal bool IsSlideAreaPressed(SensorArea area) =>
+            _touchPresses is { } presses && !AlphaNoiseInputGate.IsBlocked(area) &&
+            SlideTracers.IsPressed(presses.SlideFingers, NoteZone.FromTouch(area));
+
         /// <summary>Checks whether a finger is on the wide area of a zone.</summary>
         bool IsWidePressed(int zone) =>
             _touchPresses is { } presses && (presses.Pressed & NoteZone.Bit(zone)) != 0 &&

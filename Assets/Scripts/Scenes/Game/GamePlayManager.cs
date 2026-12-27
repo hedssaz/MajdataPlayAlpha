@@ -1290,6 +1290,10 @@ namespace MajdataPlay.Scenes.Game
                     _isMusicTimeSampled = false;
                     _musicTimeMap.Update(_musicTimeTicks, _thisFrameSec, MajTimeline.FrameCount, inputCutoffTicks);
                 }
+                if (GamePause.IsReplaying && !IsPaused)
+                {
+                    _noteManager.ReadReplayInput();
+                }
                 if (IsPaused || GamePause.IsReplaying)
                 {
                     return;
@@ -1721,6 +1725,7 @@ namespace MajdataPlay.Scenes.Game
                             }
 
                             UpdateReplay();
+                            WatchMusic();
                             _musicTimeTicks = frameInputTicks;
                             _isMusicTimeSampled = true;
                             var audioDifference = hasHeardPosition && _gameClock.IsInitialized

@@ -33,6 +33,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         /// <returns>The whole lane.</returns>
         private protected override Memory<SlideArea> GetInitialJudgeQueue(int index)
         {
+            if (_alphaWifiAreas != null)
+            {
+                return _alphaWifiAreas[index];
+            }
             return index switch
             {
                 0 => _wifiTable.Left,
@@ -261,6 +265,36 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
         protected override float PathLength => Vector3.Distance(_starStartPositions[1], _starEndPositions[1]) / JudgeProfiles.Ring;
 
+        /// <summary>Counts the areas of a lane that its star has passed, by their distance along the straight line.</summary>
+        private protected override int CountPassedAreas(int index, float progress)
+        {
+            var areas = GetInitialJudgeQueue(index).Span;
+            if (progress >= 1)
+            {
+                return areas.Length;
+            }
+            var passed = 0;
+            while (passed < areas.Length - 1 && progress >= (PlaceOf(areas[passed]) + PlaceOf(areas[passed + 1])) / 2)
+            {
+                passed++;
+            }
+            return passed;
+
+            float PlaceOf(in SlideArea area)
+            {
+                var start = (Vector2)_starStartPositions[index];
+                var line = (Vector2)_starEndPositions[index] - start;
+                var sum = 0f;
+                foreach (var sensor in area.IncludedAreas)
+                {
+                    sum += Vector2.Dot(WideTouchAreas.Center(sensor) * JudgeProfiles.Ring - start, line) / line.sqrMagnitude;
+                }
+                return sum / area.IncludedAreas.Length;
+            }
+        }
+
+        private protected override void HidePassedBars() => HideBar(GetIndex());
+
         void SlideCheck()
         {
             var thisFrameSec = ThisFrameSec;
@@ -347,6 +381,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             if (IsFake) { UpdateFakeLifetime(); return; }
             using (UnityProfiler.Create("WifiDrop.OnPreUpdate"))
             {
+                EndReplay();
                 SlideBarFadeIn();
                 SlideCheck();
             }
@@ -357,7 +392,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             using var alphaInput = NoteManager?.AlphaInput(0, _alphaWifiAreas != null);
             using (UnityProfiler.Create("WifiDrop.OnUpdate"))
             {
-                if (GamePause.IsReplaying) ReplaySlideBars();
+                if (GamePause.IsReplaying)
+                {
+                    ReplaySlideBars();
+                    FollowReplay();
+                }
                 else if (IsFake) UpdateFakeSlideVisuals();
                 else
                 {

@@ -624,6 +624,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 isPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On, true) ||
                     NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On, true);
             }
+            if (IsWaitingAfterPause(isPressed))
+            {
+                return;
+            }
             MeasureRelease(isPressed);
             if (!_bodyCheckRange.InRange(ThisFrameSec) || !NoteController.IsStart)
             {
