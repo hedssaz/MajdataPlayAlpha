@@ -186,8 +186,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                         float Spread(float size) => (float)(random.NextDouble() * 2 - 1) * size;
                         var fingers = chart.Select(x => Tap(x.Item2 + Spread(timeError),
                             Center(x.Item1) + new Vector2(Spread(aimError), Spread(aimError)), .05f + (float)random.NextDouble() * .05f)).ToList();
-                        var arcade = Game.Play(chart, fingers, JudgeProfiles.Arcade, new RealAreas(_camera));
-                        var mobile = Game.Play(chart, fingers, JudgeProfiles.Mobile, new RealAreas(_camera));
+                        var arcade = PlayedSong.Play(chart, fingers, JudgeProfiles.Arcade, new RealAreas(_camera));
+                        var mobile = PlayedSong.Play(chart, fingers, JudgeProfiles.Mobile, new RealAreas(_camera));
                         for (var i = 0; i < arcade.Count; i++)
                         {
                             arcadeGrades[Grade(arcade[i])]++;

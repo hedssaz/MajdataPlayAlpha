@@ -58,7 +58,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             public float Seconds;
             public float? Error;
             public bool IsDone;
-            public PlayedSong Game = null!;
+            public PlayedSong Song = null!;
 
             public void AcceptTouch(float seconds)
             {
@@ -69,7 +69,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             public void Finish()
             {
                 IsDone = true;
-                Game.Presses?.OnJudged(Zone);
+                Song.Presses?.OnJudged(Zone);
             }
         }
 
@@ -91,11 +91,11 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             /// <summary>Plays a chart and gets its notes in the order of their times.</summary>
             public static List<Note> Play(IEnumerable<(int Zone, float Seconds)> chart, List<Finger> fingers, JudgeRules rules, IAreas? areas = null)
             {
-                var game = new PlayedSong { Presses = rules.HasWideAreas ? new TouchPresses(rules) : null, Areas = areas ?? new SmallAreas() };
-                game.Notes = chart.OrderBy(x => x.Seconds)
-                    .Select(x => new Note { Zone = x.Zone, Seconds = x.Seconds, Game = game }).ToList();
-                game.Run(fingers);
-                return game.Notes;
+                var song = new PlayedSong { Presses = rules.HasWideAreas ? new TouchPresses(rules) : null, Areas = areas ?? new SmallAreas() };
+                song.Notes = chart.OrderBy(x => x.Seconds)
+                    .Select(x => new Note { Zone = x.Zone, Seconds = x.Seconds, Song = song }).ToList();
+                song.Run(fingers);
+                return song.Notes;
             }
 
             void Run(List<Finger> fingers)

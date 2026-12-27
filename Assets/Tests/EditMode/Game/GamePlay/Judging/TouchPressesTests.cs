@@ -42,8 +42,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                     var position = Center(x.Zone) + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (ArcadeRadius * .95f * (float)random.NextDouble());
                     return Tap(x.Seconds + Spread(.05f), position, .03f + (float)random.NextDouble() * .1f);
                 }).ToList();
-                var arcade = Game.Play(chart, fingers, JudgeProfiles.Arcade);
-                var mobile = Game.Play(chart, fingers, JudgeProfiles.Mobile);
+                var arcade = PlayedSong.Play(chart, fingers, JudgeProfiles.Arcade);
+                var mobile = PlayedSong.Play(chart, fingers, JudgeProfiles.Mobile);
                 for (var i = 0; i < arcade.Count; i++)
                 {
                     Assert.That(Badness(mobile[i]), Is.LessThanOrEqualTo(Badness(arcade[i]) + 1e-5f), $"seed {seed}, note {i}");
@@ -63,8 +63,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                 var speed = Spread(6f);
                 var radius = .55f + Spread(.1f);
                 fingers.Add(new Finger(.5f, 9f, t => new Vector2(Mathf.Sin(t * speed), Mathf.Cos(t * speed)) * radius));
-                var arcade = Game.Play(chart, fingers, JudgeProfiles.Arcade);
-                var mobile = Game.Play(chart, fingers, JudgeProfiles.Mobile);
+                var arcade = PlayedSong.Play(chart, fingers, JudgeProfiles.Arcade);
+                var mobile = PlayedSong.Play(chart, fingers, JudgeProfiles.Mobile);
                 for (var i = 0; i < arcade.Count; i++)
                 {
                     // Everything within the limit of Critical is worth the same.
@@ -83,8 +83,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                 var random = new Random(seed);
                 float Spread(float size) => (float)(random.NextDouble() * 2 - 1) * size;
                 var fingers = chart.Select(x => Tap(x.Seconds + Spread(.03f), Center(x.Zone) + new Vector2(Spread(.32f), Spread(.32f)))).ToList();
-                arcadeMisses += Game.Play(chart, fingers, JudgeProfiles.Arcade).Count(x => x.Error is null);
-                mobileMisses += Game.Play(chart, fingers, JudgeProfiles.Mobile).Count(x => x.Error is null);
+                arcadeMisses += PlayedSong.Play(chart, fingers, JudgeProfiles.Arcade).Count(x => x.Error is null);
+                mobileMisses += PlayedSong.Play(chart, fingers, JudgeProfiles.Mobile).Count(x => x.Error is null);
             }
             Assert.That(mobileMisses, Is.LessThan(arcadeMisses * 2 / 3));
         }
@@ -94,11 +94,11 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         {
             // The finger is between both keys and outside of both arcade areas, slightly closer to the second one.
             var position = Key(0, 1f, 22.6f);
-            var later = Game.Play(new[] { (0, 1f), (1, 1.1f) }, new List<Finger> { Tap(1f, position) }, JudgeProfiles.Mobile);
+            var later = PlayedSong.Play(new[] { (0, 1f), (1, 1.1f) }, new List<Finger> { Tap(1f, position) }, JudgeProfiles.Mobile);
             Assert.That(later[0].Error, Is.EqualTo(0).Within(.001f));
             Assert.That(later[1].Error, Is.Null, "the press is not used for the next key too");
 
-            var both = Game.Play(new[] { (0, 1f), (1, 1f) }, new List<Finger> { Tap(1f, position) }, JudgeProfiles.Mobile);
+            var both = PlayedSong.Play(new[] { (0, 1f), (1, 1f) }, new List<Finger> { Tap(1f, position) }, JudgeProfiles.Mobile);
             Assert.That(both.Single(x => x.Error is not null).Zone, Is.EqualTo(1), "the closer one of two simultaneous notes");
         }
 
@@ -106,7 +106,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         public void PressThatJudgedANote_DoesNotTakeOneBesideItToo()
         {
             var chart = new[] { (NoteZone.FromTouch(SensorArea.B1), 1f), (NoteZone.FromTouch(SensorArea.E2), 1.1f) };
-            var notes = Game.Play(chart, new List<Finger> { Tap(1.1f, WideTouchAreas.Center(SensorArea.B1)) }, JudgeProfiles.Mobile);
+            var notes = PlayedSong.Play(chart, new List<Finger> { Tap(1.1f, WideTouchAreas.Center(SensorArea.B1)) }, JudgeProfiles.Mobile);
             Assert.That(notes[0].Error, Is.EqualTo(.1f).Within(.001f));
             Assert.That(notes[1].Error, Is.Null);
         }
@@ -116,9 +116,9 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         {
             var beside = Key(0, .7f);
             var stray = Tap(.88f, beside, .3f);
-            var alone = Game.Play(new[] { (0, 1f) }, new List<Finger> { stray }, JudgeProfiles.Mobile);
+            var alone = PlayedSong.Play(new[] { (0, 1f) }, new List<Finger> { stray }, JudgeProfiles.Mobile);
             Assert.That(alone[0].Error, Is.EqualTo(-.12f).Within(.001f));
-            var replaced = Game.Play(new[] { (0, 1f) }, new List<Finger> { stray, Tap(1.01f, Key(0)) }, JudgeProfiles.Mobile);
+            var replaced = PlayedSong.Play(new[] { (0, 1f) }, new List<Finger> { stray, Tap(1.01f, Key(0)) }, JudgeProfiles.Mobile);
             Assert.That(replaced[0].Error, Is.EqualTo(.01f).Within(.001f));
         }
 
@@ -126,7 +126,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         public void DirectPressAfterAWidePress_DoesNotHitTheNextNote()
         {
             var fingers = new List<Finger> { Tap(.99f, Key(0, .7f), .3f), Tap(1.02f, Key(0)), Tap(1.12f, Key(0)) };
-            var notes = Game.Play(new[] { (0, 1f), (0, 1.1f) }, fingers, JudgeProfiles.Mobile);
+            var notes = PlayedSong.Play(new[] { (0, 1f), (0, 1.1f) }, fingers, JudgeProfiles.Mobile);
             Assert.That(notes[0].Error, Is.EqualTo(-.01f).Within(.001f));
             Assert.That(notes[1].Error, Is.EqualTo(.02f).Within(.001f));
         }
@@ -135,7 +135,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         public void SecondFingerBesideAJudgedNote_LeavesTheNextNote()
         {
             var fingers = new List<Finger> { Tap(1f, Key(0)), Tap(1.01f, Key(0, .7f)), Tap(1.045f, Key(0)) };
-            var notes = Game.Play(new[] { (0, 1f), (0, 1.04f) }, fingers, JudgeProfiles.Mobile);
+            var notes = PlayedSong.Play(new[] { (0, 1f), (0, 1.04f) }, fingers, JudgeProfiles.Mobile);
             Assert.That(notes[0].Error, Is.EqualTo(0).Within(.001f));
             Assert.That(notes[1].Error, Is.EqualTo(.005f).Within(.001f));
         }
@@ -145,8 +145,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         {
             // The finger comes from the center and enters the arcade area at 1.04 s; the wide area comes too early to be used.
             var finger = new Finger(.2f, 1.5f, t => Key(0, t < 1.02f ? .5f : 1f));
-            var notes = Game.Play(new[] { (0, 1f) }, new List<Finger> { finger }, JudgeProfiles.Mobile);
-            var arcade = Game.Play(new[] { (0, 1f) }, new List<Finger> { finger }, JudgeProfiles.Arcade);
+            var notes = PlayedSong.Play(new[] { (0, 1f) }, new List<Finger> { finger }, JudgeProfiles.Mobile);
+            var arcade = PlayedSong.Play(new[] { (0, 1f) }, new List<Finger> { finger }, JudgeProfiles.Arcade);
             Assert.That(arcade[0].Error, Is.GreaterThan(0));
             Assert.That(notes[0].Error, Is.EqualTo(arcade[0].Error * .75f).Within(.001f));
         }
@@ -157,7 +157,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             foreach (var isClaimed in new[] { false, true })
             {
                 var presses = new TouchPresses(JudgeProfiles.Mobile);
-                var note = new Note { Zone = 0, Seconds = 1, Game = new PlayedSong { Presses = presses } };
+                var note = new Note { Zone = 0, Seconds = 1, Song = new PlayedSong { Presses = presses } };
                 var position = Key(0, .7f);
                 presses.BeginFrame(true);
                 presses.AddContact(new TouchContact
@@ -179,7 +179,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         public void Mine_OnlyReactsToItsArcadeArea()
         {
             var presses = new TouchPresses(JudgeProfiles.Mobile);
-            var mine = new Note { Zone = 0, Seconds = 1, Game = new PlayedSong { Presses = presses } };
+            var mine = new Note { Zone = 0, Seconds = 1, Song = new PlayedSong { Presses = presses } };
             presses.BeginFrame(true);
             presses.AddContact(new TouchContact { Id = 1, Position = Key(0, .7f), HasBegun = true, Seconds = 1, Ticks = 1 }, true);
             presses.AddHead(0, mine, 1, true);
