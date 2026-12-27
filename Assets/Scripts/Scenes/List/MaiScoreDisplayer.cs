@@ -1,5 +1,6 @@
 ﻿using MajdataPlay.Scenes.Game;
 using MajdataPlay.Settings;
+using MajdataPlay.i18n;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,7 +32,8 @@ namespace MajdataPlay.Scenes.List
 
         public void SetScore(ISongDetail songDetail, ChartLevel level)
         {
-            var score = ScoreManager.GetScore(songDetail, level);
+            var scores = ScoreManager.GetProfileScores(songDetail, level);
+            var score = scores.Main.Score;
             if (score.PlayCount == 0)
             {
                 _APbg.SetActive(false);
@@ -41,12 +43,7 @@ namespace MajdataPlay.Scenes.List
             else
             {
                 var isClassic = MajInstances.GameManager.UserSettings.Judge.Mode == JudgeModeOption.Classic;
-                _archieveRate.text = isClassic ? $"{score.Acc.Classic:F2}%" : $"{score.Acc.DX:F4}%";
-                if ((score.Assists & PlayAssists.Paused) != 0)
-                {
-                    // The best score of the judge profile comes from a paused play.
-                    _archieveRate.text += "*";
-                }
+                _archieveRate.text = Format(score, isClassic);
                 _archieveRate.enabled = true;
                 _APbg.SetActive(false);
                 if (score.ComboState == ComboState.APPlus)
@@ -100,6 +97,82 @@ namespace MajdataPlay.Scenes.List
                     _rank.text = "";
                 }
             }
+            ShowProfiles(scores);
+        }
+
+        // Relative to the big score, in the space between it and the button to the next song.
+        const float TagHeight = 46f;
+        const float TagX = 132f;
+        const float TagXWithoutMark = 54f;
+        const float OthersX = 124f;
+        const float OthersY = 15f;
+        const float LineWidth = 128f;
+        const float LineHeight = 17f;
+
+        TextMeshProUGUI _tag;
+        TextMeshProUGUI _others;
+
+        /// <summary>Names the judge profile of the big score and lists the scores of the others.</summary>
+        void ShowProfiles(in ProfileScores scores)
+        {
+            if (!scores.HasTags)
+            {
+                if (_tag != null)
+                {
+                    _tag.enabled = false;
+                    _others.enabled = false;
+                }
+                return;
+            }
+            if (_tag == null)
+            {
+                _tag = CreateText("Profile", 20f);
+                _others = CreateText("OtherProfiles", 14f);
+            }
+            _tag.text = NameOf(scores.Main.Profile);
+            var isMarked = _APbg.activeSelf;
+            Place(_tag, new Vector2(isMarked ? TagX : TagXWithoutMark, TagHeight), new Vector2(LineWidth, 26f), new Vector2(0f, .5f));
+            _tag.enabled = true;
+
+            var isClassic = MajInstances.GameManager.UserSettings.Judge.Mode == JudgeModeOption.Classic;
+            var builder = new StringBuilder();
+            foreach (var other in scores.Others)
+            {
+                if (builder.Length > 0)
+                {
+                    builder.Append('\n');
+                }
+                builder.Append(NameOf(other.Profile)).Append(' ').Append(Format(other.Score, isClassic));
+            }
+            _others.text = builder.ToString();
+            Place(_others, new Vector2(OthersX, OthersY), new Vector2(LineWidth, LineHeight * Math.Max(1, scores.Others.Count)), new Vector2(0f, 1f));
+            _others.enabled = scores.Others.Count > 0;
+        }
+
+        static string NameOf(JudgeProfileOption profile) => $"MAJSETTING_PROPERTY_JudgeProfile_OPTION_{profile}".i18n();
+
+        /// <summary>Gets the text of a score. A star marks the best score of paused plays.</summary>
+        static string Format(MaiScore score, bool isClassic) =>
+            (isClassic ? $"{score.Acc.Classic:F2}%" : $"{score.Acc.DX:F4}%") + ((score.Assists & PlayAssists.Paused) != 0 ? "*" : string.Empty);
+
+        TextMeshProUGUI CreateText(string objectName, float size)
+        {
+            var text = Instantiate(_archieveRate, _archieveRate.transform.parent);
+            text.name = objectName;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = size * .6f;
+            text.fontSizeMax = size;
+            text.enableWordWrapping = false;
+            text.alignment = TextAlignmentOptions.TopLeft;
+            return text;
+        }
+
+        void Place(TextMeshProUGUI text, Vector2 offset, Vector2 size, Vector2 pivot)
+        {
+            var rect = text.rectTransform;
+            rect.pivot = pivot;
+            rect.sizeDelta = size;
+            rect.anchoredPosition = _archieveRate.rectTransform.anchoredPosition + offset;
         }
     }
 }

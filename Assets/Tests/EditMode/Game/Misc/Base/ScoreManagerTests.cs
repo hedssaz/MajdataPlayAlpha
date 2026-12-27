@@ -374,6 +374,84 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             Assert.That(ScoreManager.GetScore(online, ChartLevel.Expert).PlayCount, Is.EqualTo(0));
         }
 
+        static MaiScore Played(double dx, PlayAssists assists = PlayAssists.None) =>
+            new() { PlayCount = 1, Acc = new Accurate { DX = dx, Classic = 200 - dx }, Assists = assists };
+
+        /// <summary>Checks what the song list shows for every selected profile, and that it never hides the only score.</summary>
+        [Test]
+        public void GetProfileScores_NeverHidesAScore()
+        {
+            var judge = MajEnv.UserSettings.Judge;
+            var (profile, mode) = (judge.JudgeProfile, judge.Mode);
+            var hash = new string('d', 64);
+            var song = new FakeSongDetail("shown") { LevelHashValues = new string?[] { hash } };
+            ProfileScores Shown(JudgeProfileOption selected)
+            {
+                judge.JudgeProfile = selected;
+                return ScoreManager.GetProfileScores(song, ChartLevel.Easy);
+            }
+            try
+            {
+                judge.Mode = JudgeModeOption.Modern;
+                var shown = Shown(JudgeProfileOption.Mobile);
+                Assert.That((shown.Main.Score.PlayCount, shown.Others.Count, shown.HasTags), Is.EqualTo((0L, 0, false)), "no score");
+
+                Buckets[hash] = Played(95);
+                shown = Shown(JudgeProfileOption.Arcade);
+                Assert.That((shown.Main.Score.Acc.DX, shown.Others.Count, shown.HasTags), Is.EqualTo((95d, 0, false)), "only arcade, as before");
+                shown = Shown(JudgeProfileOption.Mobile);
+                Assert.That((shown.Main.Profile, shown.Main.Score.Acc.DX, shown.HasTags), Is.EqualTo((JudgeProfileOption.Arcade, 95d, true)), "only in another profile");
+
+                Buckets[hash + ScoreManager.TouchScreenKeySuffix] = Played(97, PlayAssists.TouchScreenJudge);
+                Buckets[hash + ScoreManager.CustomKeySuffix + ScoreManager.AssistedKeySuffix] = Played(100, PlayAssists.CustomJudge | PlayAssists.Paused);
+                shown = Shown(JudgeProfileOption.TouchScreen);
+                Assert.That((shown.Main.Profile, shown.Main.Score.Acc.DX), Is.EqualTo((JudgeProfileOption.TouchScreen, 97d)), "not the best, but the selected one");
+                Assert.That(Array.ConvertAll(new List<ProfileScore>(shown.Others).ToArray(), x => x.Profile),
+                    Is.EqualTo(new[] { JudgeProfileOption.Arcade, JudgeProfileOption.Custom }));
+                shown = Shown(JudgeProfileOption.Mobile);
+                Assert.That((shown.Main.Profile, shown.Others.Count), Is.EqualTo((JudgeProfileOption.Custom, 2)), "the best of the others");
+                Assert.That(ScoreManager.GetSongScores(song).Easy.Acc.DX, Is.EqualTo(100), "sorting uses what is shown");
+                Assert.That(ScoreManager.GetScore(song, ChartLevel.Easy).PlayCount, Is.Zero, "the result compares within the profile");
+                judge.Mode = JudgeModeOption.Classic;
+                Assert.That(Shown(JudgeProfileOption.Mobile).Main.Profile, Is.EqualTo(JudgeProfileOption.Arcade), "best by the shown achievement");
+            }
+            finally
+            {
+                (judge.JudgeProfile, judge.Mode) = (profile, mode);
+            }
+        }
+
+        /// <summary>Checks that the arcade score of a signed-in player is the one of the account, in every selected profile.</summary>
+        [TestCase(JudgeProfileOption.Arcade)]
+        [TestCase(JudgeProfileOption.TouchScreen)]
+        [TestCase(JudgeProfileOption.Mobile)]
+        public void GetProfileScores_ShowsAccountScoresForTheArcade(JudgeProfileOption selected)
+        {
+            var judge = MajEnv.UserSettings.Judge;
+            var profile = judge.JudgeProfile;
+            var endpoint = Endpoint("first");
+            var hash = new string('e', 64);
+            using var song = OnlineSong(endpoint, "account", hash);
+            ScoreManager.LoadOnlineScores(endpoint, new[]
+            {
+                new MajNetAccountSongScore { LevelHash = hash, Acc = new MajNetAccuracy { DX = 98, Classic = 98 } }
+            });
+            Buckets[hash] = Played(50);
+            Buckets[hash + ScoreManager.TouchScreenKeySuffix] = Played(99, PlayAssists.TouchScreenJudge);
+            try
+            {
+                judge.JudgeProfile = selected;
+                var shown = ScoreManager.GetProfileScores(song, ChartLevel.Easy);
+                var all = new List<ProfileScore>(shown.Others) { shown.Main };
+                Assert.That(all.Find(x => x.Profile == JudgeProfileOption.Arcade).Score.Acc.DX, Is.EqualTo(98));
+                Assert.That(shown.Main.Profile, Is.EqualTo(selected == JudgeProfileOption.Arcade ? JudgeProfileOption.Arcade : JudgeProfileOption.TouchScreen));
+            }
+            finally
+            {
+                judge.JudgeProfile = profile;
+            }
+        }
+
         /// <summary>Checks that loading and clearing one API preserves every other API's score for the same level hash.</summary>
         [Test]
         public void LoadOnlineScores_KeepsEndpointsIndependent()

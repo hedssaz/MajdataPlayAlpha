@@ -8,6 +8,7 @@ using MajdataPlay.Net.Models;
 using MajdataPlay.Scenes.Game;
 using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes;
+using MajdataPlay.Settings;
 using Newtonsoft.Json;
 using SQLite;
 using System;
@@ -157,6 +158,50 @@ namespace MajdataPlay
             }
         }
 
+        /// <summary>The judge profiles from strict to easy with the marks of their records.</summary>
+        private static readonly (JudgeProfileOption Profile, PlayAssists Assists)[] s_profiles =
+        {
+            (JudgeProfileOption.Arcade, PlayAssists.None),
+            (JudgeProfileOption.TouchScreen, PlayAssists.TouchScreenJudge),
+            (JudgeProfileOption.Mobile, PlayAssists.MobileJudge),
+            (JudgeProfileOption.Custom, PlayAssists.CustomJudge)
+        };
+
+        /// <summary>Gets the scores of one difficulty in all judge profiles.</summary>
+        /// <param name="song">The chart supplying the level identity and optional endpoint.</param>
+        /// <param name="level">The requested difficulty.</param>
+        /// <exception cref="ArgumentNullException">The chart is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The difficulty is invalid.</exception>
+        internal static ProfileScores GetProfileScores(ISongDetail song, ChartLevel level)
+        {
+            var empty = GetScore(song, level);
+            var judge = MajEnv.UserSettings?.Judge;
+            var scores = new List<ProfileScore>();
+            var hash = song.GetLevelHash(level);
+            if (!string.IsNullOrEmpty(hash))
+            {
+                lock (s_lock)
+                {
+                    foreach (var (profile, assists) in s_profiles)
+                    {
+                        var buckets = s_buckets;
+                        if (assists == PlayAssists.None && song is OnlineSongDetail online && s_onlineBuckets is not null &&
+                            s_onlineBuckets.TryGetValue(OnlineChartCache.GetEndpointKey(online.ServerInfo), out var onlineScores))
+                        {
+                            buckets = onlineScores;
+                        }
+                        if ((buckets.TryGetValue(GetRecordKey(hash, assists), out var score) && score.PlayCount > 0) ||
+                            (s_buckets.TryGetValue(GetRecordKey(hash, assists | PlayAssists.Paused), out score) && score.PlayCount > 0))
+                        {
+                            scores.Add(new ProfileScore { Profile = profile, Score = score });
+                        }
+                    }
+                }
+            }
+            return ProfileScores.Create(scores, judge is null ? JudgeProfileOption.Arcade : JudgeRules.ProfileOf(judge),
+                judge?.Mode == JudgeModeOption.Classic, empty);
+        }
+
         /// <summary>Gets the identity of a record.</summary>
         private static string GetRecordKey(string hash, PlayAssists assists)
         {
@@ -166,7 +211,9 @@ namespace MajdataPlay
             return (assists & PlayAssists.Paused) != 0 ? key + AssistedKeySuffix : key;
         }
 
-        /// <summary>Gets the scores of all seven difficulties using their individual level hashes.</summary>
+        /// <summary>
+        /// Gets the scores of all seven difficulties using their individual level hashes, as the song list shows them.
+        /// </summary>
         /// <param name="song">The chart whose scores are requested.</param>
         /// <returns>A difficulty-indexed view of the level scores.</returns>
         /// <exception cref="ArgumentNullException">The chart is null.</exception>
@@ -174,13 +221,13 @@ namespace MajdataPlay
         {
             return new SongScores
             {
-                Easy = GetScore(song, ChartLevel.Easy),
-                Basic = GetScore(song, ChartLevel.Basic),
-                Advance = GetScore(song, ChartLevel.Advance),
-                Expert = GetScore(song, ChartLevel.Expert),
-                Master = GetScore(song, ChartLevel.Master),
-                ReMaster = GetScore(song, ChartLevel.ReMaster),
-                UTAGE = GetScore(song, ChartLevel.UTAGE),
+                Easy = GetProfileScores(song, ChartLevel.Easy).Main.Score,
+                Basic = GetProfileScores(song, ChartLevel.Basic).Main.Score,
+                Advance = GetProfileScores(song, ChartLevel.Advance).Main.Score,
+                Expert = GetProfileScores(song, ChartLevel.Expert).Main.Score,
+                Master = GetProfileScores(song, ChartLevel.Master).Main.Score,
+                ReMaster = GetProfileScores(song, ChartLevel.ReMaster).Main.Score,
+                UTAGE = GetProfileScores(song, ChartLevel.UTAGE).Main.Score,
             };
         }
 

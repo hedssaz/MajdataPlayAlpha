@@ -288,7 +288,7 @@ namespace MajdataPlay.Scenes.Result
             accHistory.text = $"{nowAcc - historyAcc:+0.0000;-0.0000;0}%";
 
             _dxScoreDisplayer.SetScore(result, ACHIEVEMENT_ROLL_DURATION_SEC);
-            ShowAssists(result.Assists);
+            ShowAssists(result.Assists, ScoreManager.GetProfileScores(song, listConfig.SelectedDiff).HasTags);
 
             criticalCount.text = $"{totalJudgeRecord.CriticalPerfect}";
             perfectCount.text = $"{totalJudgeRecord.Perfect}";
@@ -383,10 +383,15 @@ namespace MajdataPlay.Scenes.Result
             WaitForTaskAsync(destroyCancellationToken).Forget();
         }
         /// <summary>Shows what made the play easier, and that its score is not uploaded.</summary>
-        private void ShowAssists(PlayAssists assists)
+        /// <param name="hasOtherProfiles">Whether the arcade profile is named too, since only its own best is compared.</param>
+        private void ShowAssists(PlayAssists assists, bool hasOtherProfiles)
         {
             if (assists == PlayAssists.None)
             {
+                if (hasOtherProfiles)
+                {
+                    accHistory.text = $"{"MAJSETTING_PROPERTY_JudgeProfile_OPTION_Arcade".i18n()}   {accHistory.text}";
+                }
                 return;
             }
             var names = Enum.GetValues(typeof(PlayAssists)).Cast<PlayAssists>()
