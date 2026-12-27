@@ -405,6 +405,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 yield return (renderer, "");
         }
         (SpriteRenderer Renderer, string Type)[] _alphaRenderers;
+        /// <summary>For each run of renderers with the same type, whether they were left as the game draws them.</summary>
+        bool[] _alphaPlainRuns;
         MaterialPropertyBlock _alphaProperties;
         bool _alphaWasModified;
         readonly System.Collections.Generic.Dictionary<Transform, Vector3> _alphaUnscaledTransforms = new();
@@ -468,6 +470,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             _alphaWasModified = timeline.HasSkinEffects || IsMine;
             if (_alphaRenderers == null)
                 _alphaRenderers = new System.Collections.Generic.List<(SpriteRenderer, string)>(GetAlphaRenderers()).ToArray();
+            _alphaPlainRuns ??= new bool[_alphaRenderers.Length];
             if (this is not SlideBase)
             {
                 var size = timeline.Size(AlphaNoteType, Timing, ThisFrameSec, AlphaStateEach, IsBreak, IsMine);
@@ -482,10 +485,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             uint? color = null;
             float alpha = 1, angle = 0, tintStrength = 1;
             (float X, float Y) arrowSize = (1, 1);
+            var run = -1;
+            var isUnchanged = false;
             foreach (var entry in _alphaRenderers)
             {
-                var renderer = entry.Renderer;
-                if (!renderer) continue;
                 var type = entry.Type.Length == 0 ? AlphaNoteType : entry.Type;
                 if (type != sampledType)
                 {
@@ -497,7 +500,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                         arrowSize = timeline.Size(type, Timing, ThisFrameSec, AlphaStateEach, IsBreak, IsMine);
                         angle = timeline.Angle(type, Timing, ThisFrameSec, AlphaStateEach, IsBreak, IsMine);
                     }
+                    // A slide has many arrows, and mostly only its star has a color.
+                    var isPlain = !IsMine && !color.HasValue && alpha == 1 && arrowSize == (1, 1) && angle == 0;
+                    run++;
+                    isUnchanged = isPlain && _alphaPlainRuns[run];
+                    _alphaPlainRuns[run] = isPlain;
                 }
+                if (isUnchanged) continue;
+                var renderer = entry.Renderer;
+                if (!renderer) continue;
                 // View scales each arrow/star around its own local pivot. Never
                 // scale the path root or its positions/judgment geometry.
                 if (this is SlideBase)
