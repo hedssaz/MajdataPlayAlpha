@@ -262,9 +262,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans_Break_Mine[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader_Break_Mine; // TouchHold Border
                     _pointRenderer.sprite = skin.Point_Break_Mine;
-                    board_On = skin.Boader_Break_Mine;
                     SetFansMaterial(BreakMaterial);
                 }
                 else
@@ -273,9 +271,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans_Mine[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader_Mine; // TouchHold Border
                     _pointRenderer.sprite = skin.Point_Mine;
-                    board_On = skin.Boader_Mine;
                 }
             }
             else
@@ -286,9 +282,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans_Break[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader_Break; // TouchHold Border
                     _pointRenderer.sprite = skin.Point_Break;
-                    board_On = skin.Boader_Break;
                     SetFansMaterial(BreakMaterial);
                 }
                 else
@@ -297,7 +291,6 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader; // TouchHold Border
                     if (IsEach)
                     {
                         _pointRenderer.sprite = skin.Point_Each;
@@ -306,10 +299,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _pointRenderer.sprite = skin.Point;
                     }
-                    board_On = skin.Boader;
                 }
             }
             
+            board_On = skin.GetBorder(IsBreak, IsMine);
+            _borderRenderer.Sprite = board_On;
             board_Off = skin.Off;
         }
         protected override void Judge(float currentSec)
@@ -354,6 +348,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 TooLateCheck();
                 HeadCheck();
+                ReportHoldInput(IsUseButtonRingForTouch ? _buttonPos : null);
                 MineHeadCheck();
                 MineBodyCheck();
                 BodyCheck();
@@ -517,31 +512,19 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-#if UNITY_ANDROID || UNITY_IOS
-            if (NoteManager.IsSensorClickedInThisFrame(SensorPos) && NoteManager.TryUseSensorClickEvent(SensorPos))
+#if !(UNITY_ANDROID || UNITY_IOS)
+            if (IsUseButtonRingForTouch && _buttonPos is { } button)
             {
-                Judge(ThisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
-            }
-            else
-            {
-                return;
-            }
-#else
-            if (IsUseButtonRingForTouch &&
-                NoteManager.IsButtonClickedInThisFrame(_buttonPos) &&
-                NoteManager.TryUseButtonClickEvent(_buttonPos))
-            {
-                Judge(ThisFrameSec);
-            }
-            else if (NoteManager.IsSensorClickedInThisFrame(SensorPos) && NoteManager.TryUseSensorClickEvent(SensorPos))
-            {
-                Judge(ThisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
-            }
-            else
-            {
-                return;
+                while (!IsJudged && NoteManager.TryUseButtonClickEvent(button, ThisFrameSec, out var buttonTime))
+                {
+                    Judge(buttonTime);
+                }
             }
 #endif
+            while (!IsJudged && NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime))
+            {
+                Judge(sensorTime - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+            }
             if (IsJudged)
             {
                 var isMineForceEnd = false;

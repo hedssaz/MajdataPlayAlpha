@@ -101,7 +101,8 @@ namespace MajdataPlay.Alpha
             var activeAudio = Get(audio)?.Audio;
             if (activeAudio != null && !activeAudio.IsEmpty)
             {
-                var position = Math.Max(0, (now - audio.Time) * _game.PlaybackSpeed);
+                // The song time is the part of the music that is heard now, so a clip has to be ahead by the output latency.
+                var position = Math.Max(0, (now - audio.Time + AudioManager.GetOutputLatencySeconds()) * _game.PlaybackSpeed);
                 if (position >= activeAudio.Length.TotalSeconds) { if (activeAudio.IsPlaying) activeAudio.Stop(); }
                 else
                 {

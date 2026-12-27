@@ -1,6 +1,5 @@
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
-using MajdataPlay.Rendering;
 using MajdataPlay.Databases;
 using MajdataPlay.Buffers;
 using MajdataPlay.Collections;
@@ -294,10 +293,6 @@ namespace MajdataPlay.Scenes.Game
                 MajDebug.LogWarning("[Alpha 兼容警告] " + warning);
             MajdataPlay.Alpha.AlphaSimaiParser.Activate(maiChart);
             await UniTask.SwitchToMainThread(token);
-            var skin = MajInstances.SkinManager.SelectedSkin;
-            var materials = GameRuntime.Instance.Note;
-            NoteSpriteResources.PreloadMaterials(skin, materials.DefaultMaterial,
-                materials.BreakMaterial, materials.HoldShineMaterial, breakMaterial);
 
             List<Task> touchTasks = new();
 

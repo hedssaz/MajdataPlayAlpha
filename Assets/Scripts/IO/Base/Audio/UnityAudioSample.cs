@@ -92,6 +92,16 @@ namespace MajdataPlay.IO
                 return _audioSource!.isPlaying;
             }
         }
+
+        /// <inheritdoc/>
+        public override AudioTrackFormat SourceFormat
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return new AudioTrackFormat(_audioClip!.frequency, _audioClip.channels);
+            }
+        }
         public UnityAudioSample(AudioClip audioClip, GameObject gameObject, bool isolated = false)
         {
             this._audioClip = audioClip;

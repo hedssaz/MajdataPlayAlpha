@@ -149,6 +149,9 @@ namespace MajdataPlay.Scenes.Game
         private float _lastJudgeDiff = 0; // Note judge diff
         private float _diffTimer = 3;
 
+        /// <summary>Coalesces all judgements in a frame into one score and text refresh.</summary>
+        private bool _scoreDirty = true;
+
         private long _totalDXScore = 0;
         private long _lostDXScore = 0;
 
@@ -381,12 +384,14 @@ namespace MajdataPlay.Scenes.Game
             {
                 if (_alphaManualComboMode == mode) return;
                 _alphaManualComboMode = mode;
+                _scoreDirty = true;
                 SetInfoDisplayerActive(_centerInfoDisplayerObject, _centerInfoDisplayerHeaderObject, true);
                 _centerInfoDisplayerHeader.text = mode == 2 ? "SCORE" : "DX SCORE";
                 return;
             }
             if (next == _centerInfoDisplayOption && !_alphaManualComboMode.HasValue) return;
             _alphaManualComboMode = null;
+            _scoreDirty = true;
             _centerInfoDisplayOption = next;
             SetInfoDisplayerActive(_centerInfoDisplayerObject, _centerInfoDisplayerHeaderObject, next != BGInfoOption.None);
             SetInfoDisplayerInitText(_centerInfoDisplayerText, _centerInfoDisplayerHeader, _mainScreenInfoDisplayerColorPalette, next);
@@ -453,13 +458,32 @@ namespace MajdataPlay.Scenes.Game
         {
             using (UnityProfiler.Create("ObjectCounter.OnLateUpdate"))
             {
-                using (UnityProfiler.Create("ObjectCounter.UpdateAccRate"))
+                if (_scoreDirty)
                 {
-                    UpdateAccRate();
+                    using (UnityProfiler.Create("ObjectCounter.UpdateAccRate"))
+                    {
+                        UpdateAccRate();
+                    }
+                    using (UnityProfiler.Create("ObjectCounter.UpdateOutput"))
+                    {
+                        UpdateOutput();
+                    }
                 }
-                using (UnityProfiler.Create("ObjectCounter.UpdateOutput"))
+                else
                 {
-                    UpdateOutput();
+                    // Timing differences fade independently of new judgements.
+                    if (_centerInfoDisplayOption == BGInfoOption.Diff)
+                    {
+                        UpdateCenterInfoOutput();
+                    }
+                    if (_secondaryInfoDisplayOption == BGInfoOption.Diff)
+                    {
+                        UpdateSecondaryInfoOutput();
+                    }
+                    if (_subScreenInfoDisplayOption == BGInfoOption.Diff)
+                    {
+                        UpdateSubScreenInfoOutput();
+                    }
                 }
                 if (_xxlbDanceRequest.IsRequested)
                 {
@@ -482,6 +506,7 @@ namespace MajdataPlay.Scenes.Game
         }
         internal void Clear()
         {
+            _scoreDirty = true;
             Array.Fill(_judgedTapCount, 0);
             Array.Fill(_judgedHoldCount, 0);
             Array.Fill(_judgedTouchCount, 0);
@@ -690,6 +715,7 @@ namespace MajdataPlay.Scenes.Game
         {
             UpdateMainOutput();
             UpdateJudgeResult();
+            _scoreDirty = false;
         }
         private void UpdateAccRate()
         {
@@ -827,6 +853,7 @@ namespace MajdataPlay.Scenes.Game
                 Grade = grade,
             };
 
+            _scoreDirty = true;
             UpdateComboCount(grade, multiple);
             UpdateJudgeCount(note, judgeResult, multiple);
             UpdateNoteScoreCount(note, judgeResult, multiple);

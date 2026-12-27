@@ -9,6 +9,7 @@ using UnityEngine;
 using System;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using MajdataPlay.Extensions;
 using MajdataPlay.Settings;
 using MajdataPlay.Numerics;
@@ -38,8 +39,25 @@ namespace MajdataPlay.IO
         /// of output under load, while one thread lost none, even with 100 sources.
         /// </remarks>
         private const int GlobalMixerThreads = 1;
-        /// <summary>Holds the BassSimple device output stream that exposes the final device mix, or zero before a recorder needs it.</summary>
+        /// <summary>Holds the shared BassSimple stream for output volume and recording taps.</summary>
         private static int s_bassDeviceOutputStream;
+        /// <summary>Applies global volume once, downstream from capture and all track gains.</summary>
+        private static BassOutputGain? s_bassOutputGain;
+#if UNITY_IOS || UNITY_EDITOR_OSX
+        /// <summary>BASS resolves this name to the embedded iOS framework or the macOS dylib.</summary>
+        internal const string AppleOpusPluginName = "bassopus";
+#endif
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        /// <summary>Owns the Opus registration made by this manager, if any.</summary>
+        private int _opusPlugin;
+#endif
+#if UNITY_ANDROID && !UNITY_EDITOR
+        /// <summary>Owns the AAC registration made by this manager, if any.</summary>
+        private int _aacPlugin;
+#endif
+
+        /// <summary>Preserves per-source master volume on backends without a usable output effect.</summary>
+        internal static float BassSourceGain => s_bassOutputGain is null ? MajEnv.UserSettings.Volume.Global.Clamp(0, 1) : 1f;
 
         public bool PlayDebug;
 
@@ -247,12 +265,19 @@ namespace MajdataPlay.IO
                         {
                             MajDebug.LogInfo("Audio", "[Bass]Init: " + Bass.Init());
                             Bass.LastError.LogInfo();
+#if UNITY_ANDROID && !UNITY_EDITOR
+                            _opusPlugin = RegisterDecoderPlugin("libbassopus.so");
+                            _aacPlugin = RegisterDecoderPlugin("libbass_aac.so");
+#elif UNITY_IOS && !UNITY_EDITOR
+                            _opusPlugin = RegisterDecoderPlugin(AppleOpusPluginName);
+#endif
                             GenerateMixingMatrix(Bass.Info.SpeakerCount);
                         }
                         break;
                 }
                 if (isBassBackend)
                 {
+                    ConfigureBassOutputGain(backend);
                     var info = Bass.Info;
                     MajDebug.LogInfo("Audio", $"[Bass]Min playback buffer length: {info.MinBufferLength}");
                     MajDebug.LogInfo("Audio", $"[Bass]Current device buffer length: {Bass.GetConfig(Configuration.DeviceBufferLength)}");
@@ -381,31 +406,86 @@ namespace MajdataPlay.IO
             }
         }
 
+#if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
+        /// <summary>Registers a decoder before opening memory and HTTP streams so it precedes system codecs.</summary>
+        /// <param name="library">Bundled BASS decoder library name or path.</param>
+        /// <returns>The owned registration handle, or zero if already registered or unavailable.</returns>
+        internal static int RegisterDecoderPlugin(string library)
+        {
+            var plugin = Bass.PluginLoad(library);
+            if (plugin == 0)
+            {
+                var error = Bass.LastError;
+                if (error != Errors.Already)
+                {
+                    MajDebug.LogWarning("Audio", $"[Bass] Cannot register {System.IO.Path.GetFileName(library)} ({error}), using the default decoders.");
+                }
+            }
+            return plugin;
+        }
+#endif
+
         private void OnDestroy()
         {
             GameManager.OnAppPause -= OnAppPause;
-            if (MajEnv.SystemSettings.Audio.Backend == SoundBackendOption.Wasapi
-                || MajEnv.SystemSettings.Audio.Backend == SoundBackendOption.Asio ||
-                MajEnv.SystemSettings.Audio.Backend == SoundBackendOption.BassSimple)
+            var backend = MajEnv.SystemSettings.Audio.Backend;
+            if (backend is SoundBackendOption.Wasapi or SoundBackendOption.Asio or SoundBackendOption.BassSimple)
             {
                 foreach (var sample in SFXSamples)
                 {
-                    if (sample is not null)
-                    {
-                        sample.Dispose();
-                    }
+                    sample?.Dispose();
                 }
 
-                Bass.StreamFree(BassGlobalMixer);
 #if UNITY_STANDALONE_WIN
-                BassAsio.Stop();
-                BassAsio.Free();
-                BassWasapi.Stop();
-                BassWasapi.Free();
+                try
+                {
+                    if (backend == SoundBackendOption.Asio)
+                    {
+                        BassAsio.Stop();
+                        BassAsio.Free();
+                    }
+                    else if (backend == SoundBackendOption.Wasapi)
+                    {
+                        BassWasapi.Stop();
+                        BassWasapi.Free();
+                    }
+                }
+                catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+                {
+                    MajDebug.LogDebug("Audio", e.Message);
+                }
 #endif
-                Bass.Stop();
-                Bass.Free();
+                try
+                {
+                    s_bassOutputGain?.Dispose();
+                    s_bassOutputGain = null;
+                    if (BassGlobalMixer > 0)
+                    {
+                        Bass.StreamFree(BassGlobalMixer);
+                    }
+                    Bass.Stop();
+                    Bass.Free();
+#if UNITY_ANDROID && !UNITY_EDITOR
+                    if (_aacPlugin != 0)
+                    {
+                        Bass.PluginFree(_aacPlugin);
+                        _aacPlugin = 0;
+                    }
+#endif
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+                    if (_opusPlugin != 0)
+                    {
+                        Bass.PluginFree(_opusPlugin);
+                        _opusPlugin = 0;
+                    }
+#endif
+                }
+                catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+                {
+                    MajDebug.LogDebug("Audio", e.Message);
+                }
                 // Bass.Free released the device output stream with the device.
+                BassGlobalMixer = 0;
                 s_bassDeviceOutputStream = 0;
             }
         }
@@ -424,6 +504,7 @@ namespace MajdataPlay.IO
             else
             {
                 MajDebug.LogDebug("Application resumed, attempting to restore Bass output volume");
+                RefreshBassOutputGain();
                 Bass.GlobalMusicVolume = 10000;
                 Bass.GlobalSampleVolume = 10000;
                 Bass.GlobalStreamVolume = 10000;
@@ -431,8 +512,39 @@ namespace MajdataPlay.IO
             }
 #endif
         }
+        /// <summary>Installs the master effect before any samples read their per-source volume.</summary>
+        /// <param name="backend">The active BASS playback backend.</param>
+        private static void ConfigureBassOutputGain(SoundBackendOption backend)
+        {
+            try
+            {
+                var channel = backend == SoundBackendOption.BassSimple ? GetBassDeviceOutputStream() : GetBassGlobalMixer();
+                var volume = MajEnv.UserSettings.Volume.Global;
+                s_bassOutputGain = new BassOutputGain(channel, volume);
+                MajDebug.LogInfo("Audio", $"[Bass] Playback volume after recording taps: {volume:F3}");
+            }
+            catch (InvalidOperationException error)
+            {
+                // Never leave playback at full volume on a backend without the native effect.
+                MajDebug.LogWarning("Audio", $"[Bass] Independent recording gain unavailable, using per-source volume: {error.Message}");
+            }
+        }
+
+        /// <summary>Restores playback gain when BASS has replaced its device stream after a format change.</summary>
+        private static void RefreshBassOutputGain()
+        {
+            if (s_bassOutputGain is null || s_bassOutputGain.TrySet(MajEnv.UserSettings.Volume.Global))
+            {
+                return;
+            }
+            s_bassOutputGain.Dispose();
+            s_bassOutputGain = null;
+            ConfigureBassOutputGain(MajEnv.SystemSettings.Audio.Backend);
+        }
+
         public void ReadVolumeFromSettings()
         {
+            RefreshBassOutputGain();
             var volume = MajEnv.UserSettings.Volume;
             foreach (var sample in SFXSamples)
             {
@@ -454,6 +566,87 @@ namespace MajdataPlay.IO
                     _ => 1f
                 };
                 sample.SetVolume(vol);
+            }
+        }
+
+        /// <summary>
+        /// Wraps a loaded music sample in a pre-roll track so its stream can start before the chart reaches zero.
+        /// </summary>
+        /// <param name="sample">The loaded music sample.</param>
+        /// <param name="preRollSeconds">The length of the leading silence in seconds.</param>
+        /// <returns>
+        /// The wrapped sample, or null when the backend is not a BASS backend, the track is not held in memory or the
+        /// virtual track cannot be created. Callers keep the original sample in that case.
+        /// </returns>
+        internal static AudioSampleWrap? TryCreatePreRollMusic(AudioSampleWrap sample, double preRollSeconds)
+        {
+            if (sample is null || sample.IsEmpty || !(preRollSeconds > 0))
+            {
+                return null;
+            }
+            if (MajEnv.SystemSettings.Audio.Backend is SoundBackendOption.Unity)
+            {
+                return null;
+            }
+            (byte[]? encodedData, double gain) = sample switch
+            {
+                BassAudioSample bass => (bass.EncodedData, bass.NormalizationGain),
+                BassSimpleAudioSample simple => (simple.EncodedData, simple.NormalizationGain),
+                _ => (null, 1),
+            };
+            if (encodedData is null)
+            {
+                MajDebug.LogWarning($"[PreRoll] The track is not held in memory: {sample.GetType().Name}");
+                return null;
+            }
+
+            var format = sample.SourceFormat;
+            var frameCountHint = format.IsValid && format.SampleRate > 0
+                ? (long)Math.Round(sample.Length.TotalSeconds * format.SampleRate)
+                : 0;
+            var reader = BassPcmReader.TryCreate(encodedData, frameCountHint);
+            if (reader is null)
+            {
+                return null;
+            }
+
+            AudioSampleWrap? playback = null;
+            var created = false;
+            try
+            {
+                var preRollFrames = (long)Math.Round(preRollSeconds * reader.SampleRate);
+                var wav = new PreRollTrackWav(reader, preRollFrames);
+                var useMixer = MajEnv.SystemSettings.Audio.Backend is SoundBackendOption.Asio or SoundBackendOption.Wasapi;
+                playback = BassVirtualTrack.TryCreate(wav, useMixer, useMixer ? GetBassGlobalMixer() : 0,
+                    sample.SupportsSpeedChange, gain: gain);
+                if (playback is null)
+                {
+                    return null;
+                }
+
+                var wrapped = new PreRollAudioSample(sample, playback, wav.PreRollSeconds, wav)
+                {
+#if UNITY_ANDROID || UNITY_EDITOR
+                    MusicReader = reader,
+#endif
+                };
+                MajDebug.LogInfo("Audio", $"[PreRoll] Float32 music at {reader.SampleRate} Hz, " +
+                    $"{reader.Channels} channels and {preRollFrames} silent frames");
+                created = true;
+                return wrapped;
+            }
+            catch (Exception e)
+            {
+                MajDebug.LogException(e);
+                return null;
+            }
+            finally
+            {
+                if (!created)
+                {
+                    playback?.Dispose();
+                    reader.Dispose();
+                }
             }
         }
 
@@ -620,6 +813,93 @@ namespace MajdataPlay.IO
             }
         }
 
+        /// <summary>Builds the sample that plays the answer track of one chart.</summary>
+        /// <param name="events">The answer onsets in output seconds.</param>
+        /// <param name="format">The source format of the music sample the track follows.</param>
+        /// <param name="durationSec">The length of the track in output seconds.</param>
+        /// <param name="volume">The answer volume.</param>
+        /// <param name="speedChange">Whether the music sample uses a tempo stream the track has to mirror.</param>
+        /// <returns>The track sample, or null when the backend or the sounds cannot provide one.</returns>
+        /// <remarks>
+        /// The track content is rendered in output time, so it is never stretched by a playback speed modifier. A tempo stream
+        /// is still created when the music uses one, so both samples carry the same processing latency.
+        /// </remarks>
+        internal async Task<AudioSampleWrap?> CreateAnswerTrackAsync(ReadOnlyMemory<AnswerSoundEvent> events,
+                                                                     AudioTrackFormat format,
+                                                                     double durationSec,
+                                                                     float volume,
+                                                                     bool speedChange,
+                                                                     double preRollSeconds = 0)
+        {
+            if (events.Length == 0 || !format.IsValid || durationSec <= 0)
+            {
+                return null;
+            }
+
+            var normal = GetSFX("answer.wav");
+            var mine = GetSFX("answer_mine.wav");
+            if (normal is not IPcmSource normalSource || mine is not IPcmSource mineSource)
+            {
+                MajDebug.LogWarning("[AnswerTrack] The answer sounds cannot be decoded by the active backend");
+                return null;
+            }
+
+            try
+            {
+                var normalPcm = await normalSource.DecodeInterleavedAsync(format.SampleRate, format.Channels);
+                var minePcm = await mineSource.DecodeInterleavedAsync(format.SampleRate, format.Channels);
+                if (normalPcm.Length == 0 || minePcm.Length == 0)
+                {
+                    MajDebug.LogWarning("[AnswerTrack] The answer sounds decoded to no samples");
+                    return null;
+                }
+
+                var frames = (long)Math.Round(durationSec * format.SampleRate);
+                var content = new AnswerTrackContent(
+                    format.SampleRate,
+                    format.Channels,
+                    frames,
+                    new AnswerSoundPcm(normalPcm, format.SampleRate, format.Channels),
+                    new AnswerSoundPcm(minePcm, format.SampleRate, format.Channels),
+                    events.Span.ToArray());
+
+                var preRollFrames = (long)Math.Round(Math.Max(0, preRollSeconds) * format.SampleRate);
+                var track = CreateAnswerTrack(content, speedChange, preRollFrames);
+                if (track is null)
+                {
+                    MajDebug.LogWarning("[AnswerTrack] The active backend cannot play the answer track");
+                    return null;
+                }
+
+                track.SetVolume(volume);
+                if (preRollFrames > 0)
+                {
+                    // Report the music time domain so callers can seek the track by music seconds.
+                    return new PreRollAudioSample(track, track, preRollSeconds, null, TimeSpan.FromSeconds(durationSec));
+                }
+                return track;
+            }
+            catch (Exception e)
+            {
+                MajDebug.LogException(e);
+                return null;
+            }
+        }
+
+        AudioSampleWrap? CreateAnswerTrack(AnswerTrackContent content, bool speedChange, long preRollFrames)
+        {
+            switch (MajEnv.SystemSettings.Audio.Backend)
+            {
+                case SoundBackendOption.Asio:
+                case SoundBackendOption.Wasapi:
+                    return BassAnswerTrack.TryCreate(content, useMixer: true, GetBassGlobalMixer(), speedChange, preRollFrames);
+                case SoundBackendOption.BassSimple:
+                    return BassAnswerTrack.TryCreate(content, useMixer: false, 0, speedChange, preRollFrames);
+                default:
+                    return null;
+            }
+        }
+
         public void StopSFX(string name)
         {
             var psp = SFXSamples.FirstOrDefault(o => o.Name == name);
@@ -641,7 +921,7 @@ namespace MajdataPlay.IO
             }
 #endif
         }
-        /// <summary>Creates a recorder that captures the final audio output of the Bass backend.</summary>
+        /// <summary>Creates a recorder that captures the BASS mix before global playback volume.</summary>
         /// <remarks>
         /// WASAPI and ASIO capture the global mixer that feeds the device; BassSimple captures the device's final output mix.
         /// Every call returns an independent recorder with its own capture DSP, buffer, start/stop state, and output latency
@@ -654,6 +934,22 @@ namespace MajdataPlay.IO
         public IAudioRecorder CreateAudioRecorder()
         {
             var backend = MajEnv.SystemSettings.Audio.Backend;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (backend == SoundBackendOption.BassSimple)
+            {
+                var stream = GetBassDeviceOutputStream();
+                try
+                {
+                    return BassAudioRecorder.CreateForAndroidDevice(stream, AudioRecorderBufferSeconds);
+                }
+                catch (Exception error) when (error is DllNotFoundException || error is EntryPointNotFoundException
+                    || error is BadImageFormatException)
+                {
+                    // An installation missing the device tap can still use the existing BASS DSP.
+                    MajDebug.LogWarning("Audio", $"Native BASS capture unavailable, using the managed audio callback: {error.Message}");
+                }
+            }
+#endif
             int outputChannel;
             BassOutputLatencyProbe latencyProbe;
             switch (backend)
@@ -685,6 +981,78 @@ namespace MajdataPlay.IO
                 throw;
             }
         }
+        /// <summary>Reports whether the selected BASS backend has a usable audio device and output path.</summary>
+        /// <returns>Whether the backend has initialized a real output.</returns>
+        internal static bool IsBassOutputReady()
+        {
+            try
+            {
+                switch (MajEnv.SystemSettings.Audio.Backend)
+                {
+#if UNITY_STANDALONE_WIN
+                    case SoundBackendOption.Wasapi:
+                        return BassWasapi.IsStarted && BassWasapi.GetInfo(out var wasapi) &&
+                               wasapi.Frequency > 0 && wasapi.Channels > 0 &&
+                               BassGlobalMixer > 0 && Bass.ChannelGetInfo(BassGlobalMixer, out _);
+                    case SoundBackendOption.Asio:
+                        return BassAsio.IsStarted && BassAsio.GetInfo(out var asio) && asio.Outputs > 0 &&
+                               BassAsio.Rate > 0 && BassGlobalMixer > 0 && Bass.ChannelGetInfo(BassGlobalMixer, out _);
+#endif
+                    case SoundBackendOption.BassSimple:
+                        var device = Bass.CurrentDevice;
+                        return device > Bass.NoSoundDevice && Bass.GetDeviceInfo(device, out var bassDevice) &&
+                               bassDevice.IsEnabled && bassDevice.IsInitialized && Bass.GetInfo(out _);
+                    default:
+                        return false;
+                }
+            }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Gets the audio currently buffered by the active output, in seconds.</summary>
+        /// <returns>The output latency in seconds, or zero when the backend cannot report it.</returns>
+        /// <remarks>
+        /// WASAPI reports the bytes queued in its device buffer; ASIO reports the driver latency; BassSimple plays channels
+        /// directly, so its channel position is already the position being heard.
+        /// </remarks>
+        internal static double GetOutputLatencySeconds()
+        {
+            try
+            {
+                switch (MajEnv.SystemSettings.Audio.Backend)
+                {
+#if UNITY_STANDALONE_WIN
+                    case SoundBackendOption.Asio:
+                        {
+                            var samples = BassAsio.GetLatency(false);
+                            var rate = BassAsio.Rate;
+                            return samples > 0 && rate > 0 ? samples / rate : 0;
+                        }
+                    case SoundBackendOption.Wasapi:
+                        {
+                            var bytes = BassWasapi.GetData(IntPtr.Zero, (int)DataFlags.Available);
+                            if (bytes <= 0 || !BassWasapi.GetInfo(out var info))
+                            {
+                                return 0;
+                            }
+
+                            var bytesPerSecond = (double)info.Frequency * info.Channels * sizeof(float);
+                            return bytesPerSecond > 0 ? bytes / bytesPerSecond : 0;
+                        }
+#endif
+                    default:
+                        return 0;
+                }
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
         /// <summary>Gets the global mixer feeding the WASAPI or ASIO device.</summary>
         /// <returns>The decoding mixer handle.</returns>
         /// <exception cref="InvalidOperationException">The mixer has not been created.</exception>
@@ -701,7 +1069,7 @@ namespace MajdataPlay.IO
         /// <exception cref="InvalidOperationException">Bass cannot create or start the device output stream.</exception>
         private static int GetBassDeviceOutputStream()
         {
-            if (s_bassDeviceOutputStream != 0)
+            if (s_bassDeviceOutputStream != 0 && Bass.ChannelGetInfo(s_bassDeviceOutputStream, out _))
             {
                 return s_bassDeviceOutputStream;
             }
@@ -715,7 +1083,7 @@ namespace MajdataPlay.IO
             {
                 throw new InvalidOperationException($"Cannot start the Bass device output stream: {Bass.LastError}");
             }
-            MajDebug.LogInfo("[Audio][Bass]Created device output stream for recording");
+            MajDebug.LogInfo("Audio", "[Bass] Created device output stream for playback volume and recording");
             s_bassDeviceOutputStream = stream;
             return stream;
         }

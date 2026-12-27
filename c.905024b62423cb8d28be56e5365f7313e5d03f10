@@ -1,0 +1,13 @@
+.github/workflows/main.yml
+Assets/Resources/Langs/en-US.json
+Assets/Resources/Langs/ja-JP.json
+Assets/Resources/Langs/zh-CN.json
+Assets/Resources/Langs/zh-TW.json
+Assets/Scripts/Global/GameUpdater.cs
+Assets/Scripts/IO/Base/Audio/UnityAudioSample.cs
+Assets/Scripts/IO/InputManager/InputManager.DequeueSensor.cs
+Assets/Scripts/IO/InputManager/InputManager.cs
+Assets/Scripts/Scenes/Game/GamePlayManager.cs
+Assets/Scripts/Scenes/Game/NoteControllers/NoteAudioManager.cs
+Assets/Scripts/Scenes/Game/NoteControllers/NoteManager.cs
+ProjectSettings/ProjectSettings.asset

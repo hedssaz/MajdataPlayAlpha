@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using MajdataPlay.IO;
+using MajdataPlay.Settings;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -92,6 +93,142 @@ namespace MajdataPlay.Tests.Game.IO
             ScreenTouchMapper.UseOuterTouchAsSensor = false;
             ScreenTouchMapper.UseGameplayTouchEnhancementFeatures = false;
             ScreenTouchMapper.SubScreenEdge = Vector4.zero;
+        }
+
+        /// <summary>Discards any recorded contacts before the next test.</summary>
+        [TearDown]
+        public void ClearRadiusFrame()
+        {
+            TouchRadiusFrame.Begin(TouchRadiusMode.Disable);
+        }
+
+        /// <summary>Checks that simultaneous contacts keep separate positions and final targets.</summary>
+        [Test]
+        public void RadiusFrame_TracksEachMappedPointerAndClearsOnRelease()
+        {
+            var state = new PointerInputState();
+            TouchRadiusFrame.Begin(TouchRadiusMode.All);
+            state.BeginFrame();
+            state.AddPointer(1, ScreenPoint(-1.5f, 2f), 0f, false, _camera);
+            state.AddPointer(2, ScreenPoint(2.6f, 5.35f), 0f, false, _camera);
+            state.AddPointer(3, ScreenPoint(0f, -4f), 0f, true, _camera);
+            state.EndFrame();
+
+            var samples = TouchRadiusFrame.Samples;
+            Assert.That(samples.Length, Is.EqualTo(3));
+            Assert.That(samples[0].Position.x, Is.EqualTo(-1.5f).Within(0.001f));
+            Assert.That(samples[0].Position.y, Is.EqualTo(2f).Within(0.001f));
+            Assert.That(samples[0].IsSensor && samples[0].B.Hit, Is.True);
+            Assert.That(samples[1].IsButton && !samples[1].IsSensor, Is.True);
+            Assert.That(samples[2].IsButton || samples[2].IsSensor, Is.False);
+            Assert.That(state.SensorClickedCount[WrittenSensor], Is.EqualTo(1));
+            Assert.That(state.ButtonClickedCount[0], Is.EqualTo(1));
+
+            TouchRadiusFrame.Begin(TouchRadiusMode.All);
+            Assert.That(TouchRadiusFrame.Samples.IsEmpty, Is.True);
+            TouchRadiusFrame.Begin(TouchRadiusMode.Disable);
+            Map(ScreenPoint(-1.5f, 2f));
+            Assert.That(TouchRadiusFrame.Samples.IsEmpty, Is.True);
+        }
+
+        /// <summary>Checks both direct and gesture-based routing from outer buttons to A sensors.</summary>
+        [Test]
+        public void RadiusFrame_UsesFinalSensorRouting()
+        {
+            TouchRadiusFrame.Begin(TouchRadiusMode.All);
+            ScreenTouchMapper.UseGameplayTouchEnhancementFeatures = true;
+            var state = new PointerInputState();
+            state.BeginFrame();
+            state.AddPointer(5, ScreenPoint(-1.5f, 2f), 0f, false, _camera);
+            state.EndFrame();
+            TouchRadiusFrame.Begin(TouchRadiusMode.All);
+            state.BeginFrame();
+            state.AddPointer(5, ScreenPoint(2.6f, 5.35f), 0f, false, _camera);
+            state.EndFrame();
+            ScreenTouchMapper.UseOuterTouchAsSensor = true;
+            Map(ScreenPoint(2.6f, 5.35f));
+            foreach (var sample in TouchRadiusFrame.Samples)
+            {
+                Assert.That(sample.IsButton, Is.False);
+                Assert.That(sample.IsSensor && sample.A.Hit, Is.True);
+            }
+            Assert.That(TouchRadiusFrame.Samples.Length, Is.EqualTo(2));
+        }
+
+        /// <summary>Checks the physical radius multiplier, overrides and the mapper's last sampled ring.</summary>
+        [Test]
+        public void RadiusFrame_UsesAdjustedRadiusAndGroupSteps()
+        {
+            var touch = _settings.UserSettings.Touch;
+            var adjust = touch.TouchRadiusAdjust;
+            var extra = ScreenTouchMapper.Override_TouchCAreaExtraRadius;
+            try
+            {
+                touch.TouchRadiusAdjust = 0.5f;
+                ScreenTouchMapper.Override_TouchCAreaExtraRadius = 0.2f;
+                ScreenTouchMapper.OnPreUpdate();
+                TouchRadiusFrame.Begin(TouchRadiusMode.All);
+                var state = new PointerInputState();
+                state.BeginFrame();
+                state.AddPointer(7, ScreenPoint(0f, 0f), 2f, false, _camera);
+                state.EndFrame();
+                var sample = TouchRadiusFrame.Samples[0];
+                Assert.That(sample.Radius, Is.EqualTo(0.2f).Within(0.0001f));
+                Assert.That(sample.C.Reach, Is.EqualTo(0.5f), "0.4 rounds up to the fourth 0.125 step");
+            }
+            finally
+            {
+                touch.TouchRadiusAdjust = adjust;
+                ScreenTouchMapper.Override_TouchCAreaExtraRadius = extra;
+                ScreenTouchMapper.OnPreUpdate();
+            }
+        }
+
+        /// <summary>Changing modes drops old rings without changing the contact's target or base radius.</summary>
+        [Test]
+        public void RadiusFrame_BaseSkipsAllGroupsAndPreservesRouting()
+        {
+            TouchRadiusFrame.Begin(TouchRadiusMode.All);
+            TouchRadiusFrame.Add(Vector2.left, 0.3f, SensorBit(16), 0f, 0f, 0.25f, 0.2f, 0.1f);
+            Assert.That(TouchRadiusFrame.Samples[0].C.Hit, Is.True);
+
+            TouchRadiusFrame.Begin(TouchRadiusMode.Base);
+            TouchRadiusFrame.Add(Vector2.left, 0.3f, SensorBit(16), 0f, 0f, 0.25f, 0.2f, 0.1f);
+            TouchRadiusFrame.Add(Vector2.right, 0.5f, 1UL, 0f, 0f, 0.25f, 0.2f, 0.1f);
+            var samples = TouchRadiusFrame.Samples;
+            Assert.That(samples.Length, Is.EqualTo(2));
+            Assert.That(samples[0].IsSensor && samples[1].IsButton, Is.True);
+            Assert.That(samples[0].Radius, Is.EqualTo(0.3f));
+            Assert.That(samples[1].Radius, Is.EqualTo(0.5f));
+            foreach (var sample in samples)
+            {
+                Assert.That(sample.A.Reach + sample.B.Reach + sample.C.Reach + sample.D.Reach + sample.E.Reach, Is.Zero);
+            }
+
+            TouchRadiusFrame.Begin(TouchRadiusMode.Disable);
+            Assert.That(TouchRadiusFrame.Samples.IsEmpty, Is.True);
+        }
+
+        /// <summary>Checks both edges of each physical group, including both halves of C.</summary>
+        [Test]
+        public void RadiusFrame_IdentifiesAllGroupsOnEveryPointer()
+        {
+            TouchRadiusFrame.Begin(TouchRadiusMode.All);
+            for (var i = 0; i < 34; i++)
+            {
+                TouchRadiusFrame.Add(Vector2.zero, 0.5f, SensorBit(i), 0f, 0.1f, 0.25f, 0.2f, 0.4f);
+                var sample = TouchRadiusFrame.Samples[i];
+                Assert.That(sample.A.Hit, Is.EqualTo(i < 8));
+                Assert.That(sample.B.Hit, Is.EqualTo(i >= 8 && i < 16));
+                Assert.That(sample.C.Hit, Is.EqualTo(i == 16 || i == 17));
+                Assert.That(sample.D.Hit, Is.EqualTo(i >= 18 && i < 26));
+                Assert.That(sample.E.Hit, Is.EqualTo(i >= 26));
+                Assert.That(sample.A.Reach, Is.EqualTo(0.5f));
+                Assert.That(sample.B.Reach, Is.EqualTo(0.625f));
+                Assert.That(sample.C.Reach, Is.EqualTo(0.75f));
+                Assert.That(sample.D.Reach, Is.EqualTo(0.75f));
+                Assert.That(sample.E.Reach, Is.EqualTo(1f));
+            }
         }
 
         /// <summary>Checks that initialisation allocates the sample grid and the unit circle once.</summary>
@@ -270,6 +407,133 @@ namespace MajdataPlay.Tests.Game.IO
             sensorState.EndFrame();
             Assert.That(sensorState.SensorClickedCount[0], Is.EqualTo(1));
             Assert.That(sensorState.ButtonClickedCount[0], Is.EqualTo(0));
+        }
+
+        /// <summary>Checks that the earliest press of several pointers on one sensor reaches the frame snapshot.</summary>
+        [Test]
+        public void PointerState_KeepsTheEarliestPressTimePerSensor()
+        {
+            var state = new PointerInputState();
+            state.BeginFrame();
+            state.AddPointer(1, ScreenPoint(-1.5f, 2f), 0f, false, _camera, 5000);
+            state.AddPointer(2, ScreenPoint(-1.5f, 2f), 0f, false, _camera, 4000);
+            state.EndFrame();
+
+            var press = new long[35];
+            var release = new long[35];
+            state.ReadTouchPanelEdgeTicks(press, release);
+            Assert.That(press[WrittenSensor], Is.EqualTo(4000));
+            var clicks = state.GetSensorClicks(WrittenSensor);
+            Assert.That(clicks.Count, Is.EqualTo(2));
+            Assert.That(clicks[0].PointerId, Is.EqualTo(2));
+            Assert.That(clicks[0].Ticks, Is.EqualTo(4000));
+            Assert.That(clicks[1].PointerId, Is.EqualTo(1));
+            Assert.That(clicks[1].Ticks, Is.EqualTo(5000));
+
+            state.BeginFrame();
+            state.AddPointer(1, ScreenPoint(-1.5f, 2f), 0f, false, _camera, 5000);
+            state.AddPointer(2, ScreenPoint(-1.5f, 2f), 0f, false, _camera, 4000);
+            state.AddPointer(3, ScreenPoint(-1.5f, 2f), 0f, false, _camera, 6000);
+            state.AddPointer(4, ScreenPoint(-1.5f, 2f), 0f, false, _camera, 0);
+            state.EndFrame();
+            state.ReadTouchPanelEdgeTicks(press, release);
+            Assert.That(press[WrittenSensor], Is.Zero, "the aggregate sensor stayed on");
+            clicks = state.GetSensorClicks(WrittenSensor);
+            Assert.That(clicks.Count, Is.EqualTo(2), "only the two new contacts click");
+            Assert.That(clicks[0].Ticks, Is.EqualTo(6000));
+            Assert.That(clicks[1].Ticks, Is.Zero, "an undated click still has a consumable entry");
+        }
+
+        /// <summary>Checks that gameplay receives every new contact while UI sees one aggregate press.</summary>
+        [Test]
+        public void InputManager_SameZonePointersPublishIndividualClicksAndOneUiPress()
+        {
+            using var scope = new InputManagerScope();
+            var screen = GameDeviceManager.ScreenTouchPanel;
+            var mouse = GameDeviceManager.MouseTouchPanel;
+            var originalScreenState = PrivateMember.GetField<PointerInputState>(screen, "_state");
+            var originalMouseState = PrivateMember.GetField<PointerInputState>(mouse, "_state");
+            var devices = PrivateMember.GetStaticField<List<IGameDevice>>(typeof(GameDeviceManager), "_devices");
+            var registeredDevices = devices.ToArray();
+            var state = new PointerInputState();
+            var position = ScreenPoint(-1.5f, 2f);
+            var area = (SensorArea)WrittenSensor;
+            var notifications = new List<InputEventArgs>();
+            InputManager.BindSensor((_, args) => notifications.Add(args), area);
+
+            try
+            {
+                // Keep the scripted snapshots stable while InputManager runs its real merge and publication path.
+                devices.Clear();
+                PrivateMember.SetField(screen, "_state", state);
+                PrivateMember.SetField(mouse, "_state", new PointerInputState());
+                state.BeginFrame();
+                state.AddPointer(1, position, 0f, false, _camera, 5000);
+                state.AddPointer(2, position, 0f, false, _camera, 4000);
+                state.EndFrame();
+
+                InputManager.OnPreUpdate();
+
+                var firstFrame = InputManager.ClicksInThisFrame;
+                Assert.That(firstFrame.GetSensorClicks(WrittenSensor), Is.EqualTo(new[] { 4000L, 5000L }));
+                Assert.That(InputManager.IsSensorPressedInThisFrame(area), Is.True);
+                Assert.That(notifications, Has.Count.EqualTo(1));
+                Assert.That(notifications[0].IsDown, Is.True);
+
+                state.BeginFrame();
+                state.AddPointer(1, position, 0f, false, _camera, 5000);
+                state.AddPointer(2, position, 0f, false, _camera, 4000);
+                state.AddPointer(3, position, 0f, false, _camera, 6000);
+                state.EndFrame();
+
+                InputManager.OnPreUpdate();
+
+                Assert.That(firstFrame.GetSensorClicks(WrittenSensor), Is.Empty);
+                Assert.That(InputManager.ClicksInThisFrame.GetSensorClicks(WrittenSensor), Is.EqualTo(new[] { 6000L }));
+                Assert.That(InputManager.GetSensorState(area).IsPressed, Is.True);
+                Assert.That(InputManager.IsSensorPressedInThisFrame(area), Is.False);
+                Assert.That(notifications, Has.Count.EqualTo(1));
+            }
+            finally
+            {
+                PrivateMember.SetField(screen, "_state", originalScreenState);
+                PrivateMember.SetField(mouse, "_state", originalMouseState);
+                devices.Clear();
+                devices.AddRange(registeredDevices);
+            }
+        }
+
+        /// <summary>Verifies that center clicks retain the old count while deduplicating by contact identity.</summary>
+        [Test]
+        public void MergeCenterClicks_KeepsDistinctContactsWithinTheLargerHalfCount()
+        {
+            var screenC1 = new[] { new PointerInputState.Click(1, 100), new PointerInputState.Click(2, 300) };
+            var screenC2 = new[] { new PointerInputState.Click(1, 100), new PointerInputState.Click(3, 200) };
+            var noClicks = Array.Empty<PointerInputState.Click>();
+            var ticks = new List<long>();
+
+            InputManager.MergeCenterClicks(screenC1, screenC2, noClicks, noClicks, ticks);
+            Assert.That(ticks, Is.EqualTo(new long[] { 100, 200 }), "the contact shared by C1 and C2 clicks only once");
+
+            screenC1[1] = new PointerInputState.Click(2, 100);
+            InputManager.MergeCenterClicks(screenC1, screenC2, noClicks, noClicks, ticks);
+            Assert.That(ticks, Is.EqualTo(new long[] { 100, 100 }), "distinct contacts can have equal timestamps");
+        }
+
+        /// <summary>Verifies that center merging keeps undated clicks and uses device-local contact identities.</summary>
+        [Test]
+        public void MergeCenterClicks_KeepsUnknownTimesAndDifferentDevices()
+        {
+            var screenC1 = new[] { new PointerInputState.Click(1, 100), new PointerInputState.Click(2, 0) };
+            var mouseC2 = new[] { new PointerInputState.Click(1, 150) };
+            var noClicks = Array.Empty<PointerInputState.Click>();
+            var ticks = new List<long>();
+
+            InputManager.MergeCenterClicks(screenC1, noClicks, noClicks, mouseC2, ticks);
+            Assert.That(ticks, Is.EqualTo(new long[] { 100, 150 }), "screen and mouse contacts have independent identities");
+
+            InputManager.MergeCenterClicks(screenC1, noClicks, noClicks, noClicks, ticks);
+            Assert.That(ticks, Is.EqualTo(new long[] { 100, 0 }), "an undated event retains its place in the click count");
         }
 
         /// <summary>Converts a world position on the touch plane to a screen position of the test camera.</summary>

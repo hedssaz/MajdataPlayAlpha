@@ -1,0 +1,57 @@
+8977bfa8d9747180d09e4785ad88f83391c470f6
+.github/workflows/main.yml
+Assets/Resources/Langs/en-US.json
+Assets/Resources/Langs/ja-JP.json
+Assets/Resources/Langs/zh-CN.json
+Assets/Resources/Langs/zh-TW.json
+Assets/Scripts/Global/GameUpdater.cs
+Assets/Scripts/IO/Base/Audio/UnityAudioSample.cs
+Assets/Scripts/IO/InputManager/InputManager.DequeueSensor.cs
+Assets/Scripts/IO/InputManager/InputManager.cs
+Assets/Scripts/Scenes/Game/GamePlayManager.cs
+Assets/Scripts/Scenes/Game/NoteControllers/NoteAudioManager.cs
+Assets/Scripts/Scenes/Game/NoteControllers/NoteManager.cs
+ProjectSettings/ProjectSettings.asset
+
+CONFLICT (modify/delete): .github/workflows/main.yml deleted in macos-build and modified in 905024b62423cb8d28be56e5365f7313e5d03f10.  Version 905024b62423cb8d28be56e5365f7313e5d03f10 of .github/workflows/main.yml left in tree.
+Auto-merging .gitignore
+Auto-merging Assets/Resources/Langs/en-US.json
+CONFLICT (content): Merge conflict in Assets/Resources/Langs/en-US.json
+Auto-merging Assets/Resources/Langs/ja-JP.json
+CONFLICT (content): Merge conflict in Assets/Resources/Langs/ja-JP.json
+Auto-merging Assets/Resources/Langs/zh-CN.json
+CONFLICT (content): Merge conflict in Assets/Resources/Langs/zh-CN.json
+Auto-merging Assets/Resources/Langs/zh-TW.json
+CONFLICT (content): Merge conflict in Assets/Resources/Langs/zh-TW.json
+Auto-merging Assets/Scripts/Global/GameUpdater.cs
+CONFLICT (content): Merge conflict in Assets/Scripts/Global/GameUpdater.cs
+Auto-merging Assets/Scripts/IO/AudioManager.cs
+Auto-merging Assets/Scripts/IO/Base/Audio/BassAudioSample.cs
+Auto-merging Assets/Scripts/IO/Base/Audio/BassSimpleAudioSample.cs
+Auto-merging Assets/Scripts/IO/Base/Audio/UnityAudioSample.cs
+CONFLICT (content): Merge conflict in Assets/Scripts/IO/Base/Audio/UnityAudioSample.cs
+Auto-merging Assets/Scripts/IO/Devices/General/KeyboardButtonRingDevice.cs
+Auto-merging Assets/Scripts/IO/Devices/Rosen/RosenTouchPanelDevice.cs
+Auto-merging Assets/Scripts/IO/InputManager/InputManager.DequeueButton.cs
+Auto-merging Assets/Scripts/IO/InputManager/InputManager.DequeueSensor.cs
+CONFLICT (content): Merge conflict in Assets/Scripts/IO/InputManager/InputManager.DequeueSensor.cs
+Auto-merging Assets/Scripts/IO/InputManager/InputManager.cs
+CONFLICT (content): Merge conflict in Assets/Scripts/IO/InputManager/InputManager.cs
+Auto-merging Assets/Scripts/Misc/Base/DataFormats/SongDetail.cs
+Auto-merging Assets/Scripts/Scenes/Game/GamePlayManager.cs
+CONFLICT (content): Merge conflict in Assets/Scripts/Scenes/Game/GamePlayManager.cs
+Auto-merging Assets/Scripts/Scenes/Game/Misc/Notes/Skins/CustomSkin.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteBehaviours/HoldDrop.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteBehaviours/NoteDrop.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteBehaviours/TapDrop.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteBehaviours/TouchDrop.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteBehaviours/TouchHoldDrop.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteControllers/NoteAudioManager.cs
+CONFLICT (content): Merge conflict in Assets/Scripts/Scenes/Game/NoteControllers/NoteAudioManager.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteControllers/NoteManager.cs
+CONFLICT (content): Merge conflict in Assets/Scripts/Scenes/Game/NoteControllers/NoteManager.cs
+Auto-merging Assets/Scripts/Scenes/Game/NoteLoader.cs
+Auto-merging Assets/Scripts/Scenes/Practice/PracticeManager.cs
+Auto-merging Assets/Scripts/Scenes/View/ViewManager.cs
+Auto-merging ProjectSettings/ProjectSettings.asset
+CONFLICT (content): Merge conflict in ProjectSettings/ProjectSettings.asset

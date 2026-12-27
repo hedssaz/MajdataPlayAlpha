@@ -32,7 +32,7 @@ namespace MajdataPlay.Tests.Game.Misc.Net
         private OnlineSongCollection _folder = null!;
 
         /// <summary>Gets the private tracker table.</summary>
-        private static IDictionary Entries => PrivateMember.GetStaticField<IDictionary>(typeof(RecommendImpressions), "_entries");
+        private static IDictionary Entries => PrivateMember.GetStaticField<IDictionary>(typeof(RecommendImpressions), "s_entries");
 
         /// <summary>Resets the trackers and prepares a logged-in endpoint with one recommended song.</summary>
         [SetUp]
@@ -41,10 +41,10 @@ namespace MajdataPlay.Tests.Game.Misc.Net
             _http = new StubHttpScope();
             _http.RespondWith(HttpStatusCode.OK, "{}");
             Entries.Clear();
-            PrivateMember.SetStaticField(typeof(RecommendImpressions), "_focused", null);
+            PrivateMember.SetStaticField(typeof(RecommendImpressions), "s_focused", null);
             PrivateMember.GetStaticField<IDictionary>(typeof(SongStorage), "s_recommendStates").Clear();
             _endpoint = new ApiEndpoint { Name = "Server", Url = new Uri("https://api.invalid/api/") };
-            _endpoint.RuntimeConfig.IsLoggedIn = true;
+            Online.GetContext(_endpoint).SetLoggedIn(true);
             _song = new FakeSongDetail("recommended-hash", location: ChartStorageLocation.Online);
             _folder = new OnlineSongCollection(_endpoint, "Recommend", new ISongDetail[] { _song }) { Type = ChartStorageType.Recommend };
         }
@@ -54,7 +54,7 @@ namespace MajdataPlay.Tests.Game.Misc.Net
         public void TearDown()
         {
             Entries.Clear();
-            PrivateMember.SetStaticField(typeof(RecommendImpressions), "_focused", null);
+            PrivateMember.SetStaticField(typeof(RecommendImpressions), "s_focused", null);
             PrivateMember.GetStaticField<IDictionary>(typeof(SongStorage), "s_recommendStates").Clear();
             _http.Dispose();
         }
@@ -154,7 +154,7 @@ namespace MajdataPlay.Tests.Game.Misc.Net
         {
             return UniTask.ToCoroutine(async () =>
             {
-                _endpoint.RuntimeConfig.IsLoggedIn = false;
+                Online.GetContext(_endpoint).SetLoggedIn(false);
 
                 RecommendImpressions.Commit(_folder, _song);
                 await UniTask.Delay(100, DelayType.Realtime);
@@ -201,9 +201,9 @@ namespace MajdataPlay.Tests.Game.Misc.Net
             RecommendImpressions.Focus(otherFolder, _song);
 
             Assert.That(Entries.Count, Is.EqualTo(2));
-            Assert.That(PrivateMember.GetStaticField<object?>(typeof(RecommendImpressions), "_focused"), Is.Not.Null);
+            Assert.That(PrivateMember.GetStaticField<object?>(typeof(RecommendImpressions), "s_focused"), Is.Not.Null);
             RecommendImpressions.Blur();
-            Assert.That(PrivateMember.GetStaticField<object?>(typeof(RecommendImpressions), "_focused"), Is.Null);
+            Assert.That(PrivateMember.GetStaticField<object?>(typeof(RecommendImpressions), "s_focused"), Is.Null);
         }
     }
 }
