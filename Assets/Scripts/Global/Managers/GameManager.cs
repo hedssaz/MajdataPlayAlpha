@@ -541,6 +541,7 @@ namespace MajdataPlay
         private void OnApplicationFocus(bool focus)
         {
             IsAppOnFocus = focus;
+            MajDebug.LogInfo(focus ? "App is in front" : "App is no longer in front");
 #if ANDROID_RUNTIME
             // PowerKeeper may reload its per-game refresh policy while we are in the background.
             if (focus)
@@ -562,6 +563,7 @@ namespace MajdataPlay
 
         private void OnApplicationPause(bool pause)
         {
+            MajDebug.LogInfo(pause ? "App paused by the system" : "App continued by the system");
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (pause && Recorder.IsRecording)
             {

@@ -1294,9 +1294,17 @@ namespace MajdataPlay.Scenes.Game
                 {
                     return;
                 }
+                if (State is GamePlayStatus.Running or GamePlayStatus.WaitForEnd)
+                {
+                    _frameSummary.Add(MajTimeline.UnscaledDeltaTime * 1000d, _thisFrameSec);
+                }
                 ComponentPreUpdate();
             }
         }
+        readonly Diagnostics.PlayFrameSummary _frameSummary = new();
+        /// <summary>How the background video was shown at the end of the song.</summary>
+        string? _videoDescription;
+
         /// <summary>Finishes note updates before Game receives the current UI publication.</summary>
         internal void OnUpdate()
         {
@@ -1455,6 +1463,7 @@ namespace MajdataPlay.Scenes.Game
                     case GamePlayStatus.Running:
                         {
                             var result = CalculateScore();
+                            _videoDescription = _bgManager.VideoDescription;
 
                             switch (result.ComboState)
                             {
@@ -2124,6 +2133,10 @@ namespace MajdataPlay.Scenes.Game
 
             InputManager.ClearAllSubscriber();
             MajInstances.SceneSwitcher.SetLoadingText(string.Empty, Color.white);
+            if (_frameSummary.Count != 0)
+            {
+                MajDebug.LogInfo("FrameSummary", _frameSummary.Complete(_videoDescription ?? (_bgManager != null ? _bgManager.VideoDescription : "unknown")));
+            }
             MajInstances.GameManager.EnableGC();
             Majdata<GamePlayManager>.Free();
             Majdata<INoteController>.Free();

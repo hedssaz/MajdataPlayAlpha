@@ -142,6 +142,10 @@ namespace MajdataPlay.Scenes.Game
 
         public void SetBackgroundDim(float dim) => SetBrightness(1 - dim);
 
+        /// <summary>Gets how the video is decoded and shown, for the log.</summary>
+        internal string VideoDescription => _usePictureAsBackground ? "none"
+            : $"{_videoPlayer.TransferMode}, {_videoPlayer.PresentedFrames} pictures shown, decoder opened again {_videoPlayer.ReopenedDecoders} times";
+
         public void PauseVideo()
         {
             if (_usePictureAsBackground)
