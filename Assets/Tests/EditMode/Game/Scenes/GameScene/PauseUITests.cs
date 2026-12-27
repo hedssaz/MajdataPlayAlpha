@@ -73,6 +73,22 @@ namespace MajdataPlay.Tests.Game.Scenes.GameScene
             Assert.That(PauseUI.SelectTrigger(option, width, height), Is.EqualTo(expected));
         }
 
+        /// <summary>Checks that the frame rate is beside the ring, or hidden when the ring is too large for that.</summary>
+        /// <param name="width">The screen width; the height is 1640.</param>
+        /// <param name="scale">The size of the ring relative to the screen height.</param>
+        /// <param name="expected">Whether the text would be on the ring.</param>
+        [TestCase(2360, 1f, false)]
+        [TestCase(2187, 1f, false)]
+        [TestCase(1968, 1f, false)]
+        [TestCase(2360, 1.5f, true)]
+        public void FrameRate_IsNotOnTheRing(int width, float scale, bool expected)
+        {
+            const int height = 1640;
+            var size = Vector2.one * (height * scale);
+            var ring = new Rect((new Vector2(width, height) - size) / 2, size);
+            Assert.That(FrameRateLabel.CoversRing(new Rect(0, 0, width, height), ring, height / 1080f), Is.EqualTo(expected));
+        }
+
         /// <summary>Gets how far the nearest point of an area is from the center of a circle.</summary>
         private static float DistanceToCircle(Rect area, Vector2 center)
         {

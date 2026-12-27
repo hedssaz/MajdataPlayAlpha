@@ -574,6 +574,8 @@
     "MAJTEXT_PAUSE_RESUME": "再開",
     "MAJTEXT_PAUSE_RETRY": "最初から",
     "MAJTEXT_PAUSE_SCORE_NOTE": "ポーズしたスコアは別に保存されます",
+    "MAJTEXT_FRAME_RATE_LOW_POWER": "省電力",
+    "MAJTEXT_FRAME_RATE_HOT": "高温",
     "MAJTEXT_PAUSE_TITLE": "ポーズ",
     "MAJTEXT_PRESS_ANY_KEY": "タッチしてスタート",
     "MAJTEXT_SAY": "：",

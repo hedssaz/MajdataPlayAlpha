@@ -605,6 +605,8 @@
     "MAJTEXT_PAUSE_RESUME": "Resume",
     "MAJTEXT_PAUSE_RETRY": "Retry",
     "MAJTEXT_PAUSE_SCORE_NOTE": "Scores of paused plays are kept apart",
+    "MAJTEXT_FRAME_RATE_LOW_POWER": "low power",
+    "MAJTEXT_FRAME_RATE_HOT": "hot",
     "MAJTEXT_PAUSE_TITLE": "Paused",
     "MAJTEXT_PRESS_ANY_KEY": "TOUCH TO START",
     "MAJTEXT_SAY": " says:",

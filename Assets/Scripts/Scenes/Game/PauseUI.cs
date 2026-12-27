@@ -62,6 +62,7 @@ namespace MajdataPlay.Scenes.Game
         RectTransform _button = null!;
         Image _progress = null!;
         TextMeshProUGUI _countdown = null!;
+        FrameRateLabel _frameRate = null!;
         /// <summary>Hides the notice of the frame where the button is in the same place.</summary>
         RectTransform _noticeCover = null!;
         RectTransform? _menu;
@@ -127,6 +128,7 @@ namespace MajdataPlay.Scenes.Game
 
             _mainDisplay = AlphaScreenRenderFeature.FindMainDisplay();
 
+            _frameRate = new FrameRateLabel(CreateText(_root, string.Empty, FrameRateLabel.FONT_SIZE, TextAlignmentOptions.BottomRight));
             CreateNoticeCover();
             CreateButton();
             _countdown = CreateText(_root, string.Empty, 260, TextAlignmentOptions.Center);
@@ -373,12 +375,13 @@ namespace MajdataPlay.Scenes.Game
             }
             var pixelsPerUnit = Mathf.Min(width, height) / SCREEN_UNITS;
             _canvas.scaleFactor = pixelsPerUnit;
+            var ring = GetArea(_mainDisplay);
+            _frameRate.Update(width, Screen.safeArea, ring, pixelsPerUnit);
             var area = GetButtonArea(width, height, Screen.safeArea, GetArea(_subDisplay), Screen.dpi);
             _button.anchoredPosition = new Vector2(area.xMin, area.yMax - height) / pixelsPerUnit;
             _button.localScale = Vector3.one * (area.width / (BUTTON_SIZE * pixelsPerUnit));
 
             // The countdown and the menu are in the center of the ring.
-            var ring = GetArea(_mainDisplay);
             var screen = new Vector2(width, height) / pixelsPerUnit;
             var center = ring.width > 0 ? (ring.center / pixelsPerUnit) - (screen / 2) : Vector2.zero;
             _countdown.rectTransform.anchoredPosition = center;

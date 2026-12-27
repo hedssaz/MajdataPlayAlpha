@@ -574,6 +574,8 @@
     "MAJTEXT_PAUSE_RESUME": "繼續",
     "MAJTEXT_PAUSE_RETRY": "重新開始",
     "MAJTEXT_PAUSE_SCORE_NOTE": "暫停過的成績另外儲存",
+    "MAJTEXT_FRAME_RATE_LOW_POWER": "省電",
+    "MAJTEXT_FRAME_RATE_HOT": "過熱",
     "MAJTEXT_PAUSE_TITLE": "暫停",
     "MAJTEXT_PRESS_ANY_KEY": "觸摸螢幕開始遊戲",
     "MAJTEXT_SAY": "說:",

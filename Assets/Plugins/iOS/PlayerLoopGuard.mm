@@ -125,3 +125,15 @@ extern "C" void MajSetPlayerLoopLog(GuardLogCallback callback)
 }
 
 @end
+
+// Bit 0: low power mode. The rest: the thermal state.
+extern "C" int MajGetSystemLimits()
+{
+    NSProcessInfo* process = NSProcessInfo.processInfo;
+    return (process.lowPowerModeEnabled ? 1 : 0) | ((int)process.thermalState << 1);
+}
+
+extern "C" int MajGetMaximumFrameRate()
+{
+    return (int)UIScreen.mainScreen.maximumFramesPerSecond;
+}

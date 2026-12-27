@@ -1148,6 +1148,7 @@ namespace MajdataPlay.Scenes.Game
             _thisFixedUpdateSec = _thisFrameSec;
 
             _loading.Begin(null);
+            MajDebug.LogInfo("Display", $"{Screen.width}x{Screen.height}, {SystemLimits.Describe()}");
             State = GamePlayStatus.Running;
             IsStart = true;
             var startSec = _audioTrackStartAt * PlaybackSpeed;
@@ -1320,11 +1321,17 @@ namespace MajdataPlay.Scenes.Game
                 if (State is GamePlayStatus.Running or GamePlayStatus.WaitForEnd)
                 {
                     _frameSummary.Add(MajTimeline.UnscaledDeltaTime * 1000d, _thisFrameSec);
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, _frameTimings) > 0)
+                    {
+                        _frameSummary.AddTiming(_frameTimings[0].cpuMainThreadFrameTime, _frameTimings[0].gpuFrameTime);
+                    }
                 }
                 ComponentPreUpdate();
             }
         }
         readonly Diagnostics.PlayFrameSummary _frameSummary = new();
+        readonly FrameTiming[] _frameTimings = new FrameTiming[1];
         /// <summary>How the background video was shown at the end of the song.</summary>
         string? _videoDescription;
 

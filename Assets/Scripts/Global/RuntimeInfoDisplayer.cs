@@ -23,6 +23,9 @@ namespace MajdataPlay
         TextMeshProUGUI _textDisplayer = null!;
         SystemSetting _setting = null!;
 
+        /// <summary>Gets the measured frame rates.</summary>
+        internal FPSMonitor FrameRates => _fpsMonitor;
+
         string _versionText = string.Empty;
         string _newVersionAvailableText = string.Empty;
         bool _hasNewVersionAvailable;
