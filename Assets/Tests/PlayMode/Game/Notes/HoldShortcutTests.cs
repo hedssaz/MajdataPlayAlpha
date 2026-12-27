@@ -42,7 +42,7 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
             settings.FastPractice = true;
             settings.GameplaySubScreenClickBehavior = GameplaySubScreenClickBehaviorOption.TrackSkip_1_Sec_Delay;
             _shortcuts = _rig.Objects.Add<FnController>();
-            _shortcuts.Init(useTouchChords: true);
+            _shortcuts.Init(useTouchChords: true, shareWithNotes: false);
             yield return null;
         }
 
@@ -159,7 +159,7 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
         public IEnumerator RotatedHold_BlocksBothInputAlternativesAtThePhysicalPosition()
         {
             _rig.Environment.SystemSettings.Rendering.GameplayScreenRotationAngle = GameplayScreenRotationAngleOption._90;
-            _shortcuts.Init(useTouchChords: true);
+            _shortcuts.Init(useTouchChords: true, shareWithNotes: false);
             _rig.SpawnHold(GameplayRig.HoldInfo(startPos: 4, length: 2f));
             yield return null;
             Arm();

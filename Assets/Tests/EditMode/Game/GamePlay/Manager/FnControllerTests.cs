@@ -44,7 +44,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Manager
             _input = new GamePlayInputFrames();
             _manager = _objects.Add<GamePlayManager>();
             _controller = _manager.gameObject.AddComponent<FnController>();
-            _controller.Init();
+            _controller.Init(shareWithNotes: false);
             PrivateMember.SetField(_manager, "_fnController", _controller);
         }
 
@@ -362,6 +362,54 @@ namespace MajdataPlay.Tests.Game.GamePlay.Manager
             var subScreen = Publish("P12345678");
             subScreen.BlockSources(Mask("12345678", "12345678"));
             Assert.That(_controller.UpdateInputState(ref subScreen, 1f), Is.EqualTo(Action.QuickTrackSkip));
+        }
+
+        /// <summary>Checks that hold notes on some of the keys only make a touch shortcut take longer.</summary>
+        /// <param name="reserved">Keys used by notes.</param>
+        /// <param name="expectedAction">The action after a full second.</param>
+        [TestCase("4", Action.FastRetry)]
+        [TestCase("345", Action.FastRetry)]
+        [TestCase("3456", Action.None)]
+        public void UpdateInputState_SharesSomeKeysWithNotes(string reserved, object expectedAction)
+        {
+            _controller.Init(useTouchChords: true, shareWithNotes: true);
+            Arm();
+            Assert.That(StepReserved(reserved), Is.EqualTo(Action.None));
+            Assert.That(StepReserved(reserved), Is.EqualTo(Action.None));
+            Assert.That(StepReserved(reserved), Is.EqualTo(Action.None));
+            Assert.That(StepReserved(reserved), Is.EqualTo(expectedAction));
+        }
+
+        /// <summary>Checks that a note arriving during the hold extends it and keeps the time already held.</summary>
+        [Test]
+        public void UpdateInputState_KeepsTheHoldWhenANoteTakesAKey()
+        {
+            _controller.Init(useTouchChords: true, shareWithNotes: true);
+            Arm();
+            Assert.That(StepReserved(""), Is.EqualTo(Action.None));
+            Assert.That(StepReserved("5"), Is.EqualTo(Action.None));
+            Assert.That(StepReserved("5"), Is.EqualTo(Action.None));
+            Assert.That(StepReserved("5"), Is.EqualTo(Action.FastRetry));
+        }
+
+        /// <summary>Checks that two fingers on two hold notes do not count as four when they touch the next keys too.</summary>
+        [Test]
+        public void UpdateInputState_NeedsFourFingersToShareKeysWithNotes()
+        {
+            _controller.Init(useTouchChords: true, shareWithNotes: true);
+            Arm();
+            for (var i = 0; i < 8; i++)
+            {
+                Assert.That(StepReserved("45", fingers: 2), Is.EqualTo(Action.None));
+            }
+        }
+
+        /// <summary>Holds the retry chord on the touch panel for a quarter second while notes use some keys.</summary>
+        private Action StepReserved(string reserved, int fingers = 4)
+        {
+            var context = Publish("", "3456");
+            context.BlockSources(Mask(reserved, reserved));
+            return _controller.UpdateInputState(ref context, 0.25f, fingers);
         }
 
         /// <summary>Checks that manual start accepts a fresh A4 edge and cannot carry it into a retry.</summary>

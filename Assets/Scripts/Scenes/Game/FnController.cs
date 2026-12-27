@@ -15,12 +15,21 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>Continuous hold required for a four-key shortcut.</summary>
         private const float ChordSeconds = 0.5f;
 
+        /// <summary>Longer hold required when notes use some of the four keys, so that playing them does not trigger a shortcut.</summary>
+        private const float SharedChordSeconds = 1f;
+
         /// <summary>Whether this platform accepts a complete touch chord as an alternative to buttons.</summary>
 #if UNITY_ANDROID || UNITY_IOS
         private const bool UseTouchChords = true;
 #else
         private const bool UseTouchChords = false;
 #endif
+
+        /// <summary>Fingers required for such a chord, since one that plays a note can touch the next key too.</summary>
+        private const int SharedChordFingers = 4;
+
+        /// <summary>Whether a chord also counts while notes use some, but not all, of its keys.</summary>
+        private bool _shareWithNotes;
 
         /// <summary>Physical sub-screen button, independent of the ring rotation.</summary>
         private static readonly ulong s_subScreen = UiInputSource.From(ButtonZone.P1).Bit;
@@ -79,8 +88,10 @@ namespace MajdataPlay.Scenes.Game
 
         /// <summary>Loads the shortcut settings and maps the ring to the configured screen rotation.</summary>
         /// <param name="useTouchChords">Whether all four contacts may come from the touch panel.</param>
-        internal void Init(bool useTouchChords = UseTouchChords)
+        /// <param name="shareWithNotes">Whether chords may include keys that hold notes are using.</param>
+        internal void Init(bool useTouchChords = UseTouchChords, bool shareWithNotes = UseTouchChords)
         {
+            _shareWithNotes = shareWithNotes;
             var settings = MajEnv.UserSettings.Game;
             var offset = (int)MajEnv.SystemSettings.Rendering.GameplayScreenRotationAngle * 2;
             var skip = new Chord(offset, useTouchChords, SensorArea.A2, SensorArea.A3, SensorArea.A6, SensorArea.A7);
@@ -111,8 +122,9 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>Claims the highest priority available shortcut and advances only its continuous hold.</summary>
         /// <param name="context">The scene's dispatch after higher priority input claims.</param>
         /// <param name="deltaTime">The scaled gameplay frame duration in seconds.</param>
+        /// <param name="fingers">The number of touches on the screen.</param>
         /// <returns>The action that reached its threshold, or none when waiting for input.</returns>
-        internal FnAction UpdateInputState(ref UiInputContext context, float deltaTime)
+        internal FnAction UpdateInputState(ref UiInputContext context, float deltaTime, int fingers = 0)
         {
             if (!_gate.TryEnter(context.Frame))
             {
@@ -137,6 +149,8 @@ namespace MajdataPlay.Scenes.Game
             var threshold = ChordSeconds;
             FnAction action;
             ulong sources;
+            var shared = false;
+            var mayShare = _shareWithNotes && fingers >= SharedChordFingers;
             if (context.TryConsumeChord(s_subScreen))
             {
                 sources = s_subScreen;
@@ -151,21 +165,26 @@ namespace MajdataPlay.Scenes.Game
                     _ => FnAction.None
                 };
             }
-            else if (_trackSkip.TryConsume(ref context, out sources))
+            else if (_trackSkip.TryConsume(ref context, mayShare, out sources, out shared))
             {
                 action = FnAction.TrackSkip;
             }
-            else if (_fastRetry.TryConsume(ref context, out sources))
+            else if (_fastRetry.TryConsume(ref context, mayShare, out sources, out shared))
             {
                 action = FnAction.FastRetry;
             }
-            else if (_fastPractice.TryConsume(ref context, out sources))
+            else if (_fastPractice.TryConsume(ref context, mayShare, out sources, out shared))
             {
                 action = FnAction.FastPractice;
             }
             else
             {
                 action = FnAction.None;
+            }
+
+            if (shared)
+            {
+                threshold = SharedChordSeconds;
             }
 
             if (_activeSources != sources)
@@ -215,17 +234,26 @@ namespace MajdataPlay.Scenes.Game
 
             /// <summary>Tries buttons before touch without combining contacts from different devices.</summary>
             /// <param name="context">The live input dispatch.</param>
-            /// <param name="sources">The claimed physical chord, or zero when unavailable.</param>
+            /// <param name="shareWithNotes">Whether some of the contacts may already be reserved.</param>
+            /// <param name="sources">The held physical chord, or zero when unavailable.</param>
+            /// <param name="shared">Whether some of its contacts are reserved.</param>
             /// <returns>True when one complete alternative was available.</returns>
-            internal bool TryConsume(ref UiInputContext context, out ulong sources)
+            internal bool TryConsume(ref UiInputContext context, bool shareWithNotes, out ulong sources, out bool shared)
             {
-                if (context.TryConsumeChord(_buttons))
+                sources = context.TryConsumeChord(_buttons) ? _buttons : context.TryConsumeChord(_sensors) ? _sensors : 0;
+                shared = sources == 0 && shareWithNotes;
+                if (shared)
                 {
-                    sources = _buttons;
-                    return true;
+                    sources = IsPartlyReserved(in context, _buttons) ? _buttons : IsPartlyReserved(in context, _sensors) ? _sensors : 0;
+                    shared = sources != 0;
                 }
-                sources = context.TryConsumeChord(_sensors) ? _sensors : 0;
                 return sources != 0;
+            }
+
+            /// <summary>Checks for a fully held chord with at least one contact that nothing else uses.</summary>
+            private static bool IsPartlyReserved(in UiInputContext context, ulong chord)
+            {
+                return (context.Frame.HeldSources & chord) == chord && (chord & ~context.Consumed) != 0;
             }
         }
     }

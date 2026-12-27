@@ -1345,7 +1345,7 @@ namespace MajdataPlay.Scenes.Game
             {
                 return;
             }
-            switch (_fnController.UpdateInputState(ref context, MajTimeline.DeltaTime))
+            switch (_fnController.UpdateInputState(ref context, MajTimeline.DeltaTime, UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches.Count))
             {
                 case FnController.FnAction.TrackSkip:
                     SkipTrack().Forget();
