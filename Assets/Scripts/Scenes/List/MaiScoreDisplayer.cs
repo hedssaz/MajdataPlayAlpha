@@ -105,17 +105,17 @@ namespace MajdataPlay.Scenes.List
         const float TagX = 132f;
         const float TagXWithoutMark = 54f;
         const float OthersX = 124f;
-        const float OthersY = 15f;
-        const float LineWidth = 128f;
-        const float LineHeight = 17f;
+        const float OthersY = 22f;
+        const float LineWidth = 132f;
+        const float LineHeight = 26f;
 
         TextMeshProUGUI _tag;
         TextMeshProUGUI _others;
 
-        /// <summary>Names the judge profile of the big score and lists the scores of the others.</summary>
+        /// <summary>Names the judge profile of the big score, unless it is the normal one, and lists the other scores.</summary>
         void ShowProfiles(in ProfileScores scores)
         {
-            if (!scores.HasTags)
+            if (!scores.IsMainNamed && scores.Others.Count == 0)
             {
                 if (_tag != null)
                 {
@@ -126,13 +126,13 @@ namespace MajdataPlay.Scenes.List
             }
             if (_tag == null)
             {
-                _tag = CreateText("Profile", 20f);
-                _others = CreateText("OtherProfiles", 14f);
+                _tag = CreateText("Profile", 24f);
+                _others = CreateText("OtherProfiles", 17f);
             }
             _tag.text = NameOf(scores.Main.Profile);
             var isMarked = _APbg.activeSelf;
-            Place(_tag, new Vector2(isMarked ? TagX : TagXWithoutMark, TagHeight), new Vector2(LineWidth, 26f), new Vector2(0f, .5f));
-            _tag.enabled = true;
+            Place(_tag, new Vector2(isMarked ? TagX : TagXWithoutMark, TagHeight), new Vector2(LineWidth, 36f), new Vector2(0f, .5f));
+            _tag.enabled = scores.IsMainNamed;
 
             var isClassic = MajInstances.GameManager.UserSettings.Judge.Mode == JudgeModeOption.Classic;
             var builder = new StringBuilder();
@@ -149,7 +149,8 @@ namespace MajdataPlay.Scenes.List
             _others.enabled = scores.Others.Count > 0;
         }
 
-        static string NameOf(JudgeProfileOption profile) => $"MAJSETTING_PROPERTY_JudgeProfile_OPTION_{profile}".i18n();
+        static string NameOf(JudgeProfileOption profile) =>
+            (profile == JudgeProfileOption.Arcade ? "MAJTEXT_SCORE_NORMAL" : $"MAJSETTING_PROPERTY_JudgeProfile_OPTION_{profile}").i18n();
 
         /// <summary>Gets the text of a score. A star marks the best score of paused plays.</summary>
         static string Format(MaiScore score, bool isClassic) =>
@@ -163,6 +164,7 @@ namespace MajdataPlay.Scenes.List
             text.fontSizeMin = size * .6f;
             text.fontSizeMax = size;
             text.enableWordWrapping = false;
+            text.lineSpacing = -22f;
             text.alignment = TextAlignmentOptions.TopLeft;
             return text;
         }

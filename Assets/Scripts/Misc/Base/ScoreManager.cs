@@ -41,8 +41,6 @@ namespace MajdataPlay
         internal const string AssistedKeySuffix = "#assisted";
         /// <summary>Follows the level hash in the identity of a score made with the mobile judge profile.</summary>
         internal const string MobileKeySuffix = "#mobile";
-        /// <summary>Follows the level hash in the identity of a score made with the touchscreen judge profile.</summary>
-        internal const string TouchScreenKeySuffix = "#touch";
         /// <summary>Follows the level hash in the identity of a score made with custom judge rules.</summary>
         internal const string CustomKeySuffix = "#custom";
         /// <summary>Reads legacy judge records without appending to their default collections.</summary>
@@ -119,7 +117,8 @@ namespace MajdataPlay
 
         /// <summary>Gets the score for the content of one difficulty, using the endpoint's signed-in overlay when present.</summary>
         /// <remarks>
-        /// Plays with <see cref="PlayAssists"/> are stored apart, so they never hide a normal score. The score belongs to the
+        /// Plays with <see cref="PlayAssists"/> are stored apart, so they never hide a normal score, except those that only
+        /// have other touch areas: they count for the normal score. The score belongs to the
         /// selected judge profile. That of a paused play is returned when there is no other; <see cref="MaiScore.Assists"/>
         /// tells which it is.
         /// </remarks>
@@ -141,16 +140,10 @@ namespace MajdataPlay
             }
             lock (s_lock)
             {
-                var buckets = s_buckets;
                 var profile = MajEnv.UserSettings is { } settings ? JudgeRules.GetAssist(settings.Judge) : PlayAssists.None;
-                if (profile == PlayAssists.None && song is OnlineSongDetail online && s_onlineBuckets is not null &&
-                    s_onlineBuckets.TryGetValue(OnlineChartCache.GetEndpointKey(online.ServerInfo), out var onlineScores))
-                {
-                    buckets = onlineScores;
-                }
-                var score = GetOrCreate(buckets, GetRecordKey(hash, profile));
-                if (s_buckets.TryGetValue(GetRecordKey(hash, profile | PlayAssists.Paused), out var assistedScore) && assistedScore.PlayCount > 0 &&
-                    score.PlayCount == 0)
+                var key = GetRecordKey(hash, profile);
+                var score = profile.IsNormalScore() ? GetNormalScore(song, hash) : GetOrCreate(s_buckets, key);
+                if (score.PlayCount == 0 && s_buckets.TryGetValue(key + AssistedKeySuffix, out var assistedScore) && assistedScore.PlayCount > 0)
                 {
                     return assistedScore;
                 }
@@ -158,16 +151,34 @@ namespace MajdataPlay
             }
         }
 
-        /// <summary>The judge profiles from strict to easy with the marks of their records.</summary>
+        /// <summary>Gets the account's score of a signed-in player for an online chart, otherwise the local one.</summary>
+        /// <remarks>
+        /// Plays with larger touch areas are never sent to the account, so a local record that owes its best to them is used
+        /// when it is better.
+        /// </remarks>
+        private static MaiScore GetNormalScore(ISongDetail song, string hash)
+        {
+            if (song is not OnlineSongDetail online || s_onlineBuckets is null ||
+                !s_onlineBuckets.TryGetValue(OnlineChartCache.GetEndpointKey(online.ServerInfo), out var onlineScores))
+            {
+                return GetOrCreate(s_buckets, hash);
+            }
+            var score = GetOrCreate(onlineScores, hash);
+            return s_buckets.TryGetValue(hash, out var local) && (local.Assists & PlayAssists.TouchScreenJudge) != 0 &&
+                (score.PlayCount == 0 || local.Acc.DX > score.Acc.DX)
+                ? local
+                : score;
+        }
+
+        /// <summary>The judge profiles with an own score from strict to easy. The arcade profile stands for the normal score.</summary>
         private static readonly (JudgeProfileOption Profile, PlayAssists Assists)[] s_profiles =
         {
             (JudgeProfileOption.Arcade, PlayAssists.None),
-            (JudgeProfileOption.TouchScreen, PlayAssists.TouchScreenJudge),
             (JudgeProfileOption.Mobile, PlayAssists.MobileJudge),
             (JudgeProfileOption.Custom, PlayAssists.CustomJudge)
         };
 
-        /// <summary>Gets the scores of one difficulty in all judge profiles.</summary>
+        /// <summary>Gets the normal score of one difficulty and those of the judge profiles that are stored apart.</summary>
         /// <param name="song">The chart supplying the level identity and optional endpoint.</param>
         /// <param name="level">The requested difficulty.</param>
         /// <exception cref="ArgumentNullException">The chart is null.</exception>
@@ -184,30 +195,25 @@ namespace MajdataPlay
                 {
                     foreach (var (profile, assists) in s_profiles)
                     {
-                        var buckets = s_buckets;
-                        if (assists == PlayAssists.None && song is OnlineSongDetail online && s_onlineBuckets is not null &&
-                            s_onlineBuckets.TryGetValue(OnlineChartCache.GetEndpointKey(online.ServerInfo), out var onlineScores))
-                        {
-                            buckets = onlineScores;
-                        }
-                        if ((buckets.TryGetValue(GetRecordKey(hash, assists), out var score) && score.PlayCount > 0) ||
-                            (s_buckets.TryGetValue(GetRecordKey(hash, assists | PlayAssists.Paused), out score) && score.PlayCount > 0))
+                        var key = GetRecordKey(hash, assists);
+                        var score = assists == PlayAssists.None ? GetNormalScore(song, hash) : s_buckets.GetValueOrDefault(key);
+                        if (score is { PlayCount: > 0 } ||
+                            (s_buckets.TryGetValue(key + AssistedKeySuffix, out score) && score.PlayCount > 0))
                         {
                             scores.Add(new ProfileScore { Profile = profile, Score = score });
                         }
                     }
                 }
             }
-            return ProfileScores.Create(scores, judge is null ? JudgeProfileOption.Arcade : JudgeRules.ProfileOf(judge),
-                judge?.Mode == JudgeModeOption.Classic, empty);
+            var selected = judge is null || JudgeRules.GetAssist(judge).IsNormalScore() ? JudgeProfileOption.Arcade : judge.JudgeProfile;
+            return ProfileScores.Create(scores, selected, judge?.Mode == JudgeModeOption.Classic, empty);
         }
 
         /// <summary>Gets the identity of a record.</summary>
         private static string GetRecordKey(string hash, PlayAssists assists)
         {
-            var key = (assists & PlayAssists.TouchScreenJudge) != 0 ? hash + TouchScreenKeySuffix
-                : (assists & PlayAssists.MobileJudge) != 0 ? hash + MobileKeySuffix
-                : (assists & PlayAssists.CustomJudge) != 0 ? hash + CustomKeySuffix : hash;
+            var key = assists.IsNormalScore() ? hash
+                : (assists & PlayAssists.MobileJudge) != 0 ? hash + MobileKeySuffix : hash + CustomKeySuffix;
             return (assists & PlayAssists.Paused) != 0 ? key + AssistedKeySuffix : key;
         }
 
@@ -251,8 +257,12 @@ namespace MajdataPlay
                 lock (s_lock)
                 {
                     record = GetOrCreate(s_buckets, GetRecordKey(hash, result.Assists));
+                    if (record.PlayCount == 0 || result.Acc.DX > record.Acc.DX)
+                    {
+                        // The marks tell how the best achievement was made.
+                        record.Assists = result.Assists;
+                    }
                     ApplyResult(record, result);
-                    record.Assists |= result.Assists;
                     if (result.Assists == PlayAssists.None && song is OnlineSongDetail online && s_onlineBuckets is not null &&
                         s_onlineBuckets.TryGetValue(OnlineChartCache.GetEndpointKey(online.ServerInfo), out var onlineScores))
                     {

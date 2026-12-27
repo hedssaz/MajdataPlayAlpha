@@ -128,6 +128,17 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             options.JudgeValues = JudgeProfileOption.Arcade;
             Assert.That(JudgeRules.From(options).IsArcade, Is.True);
             Assert.That(JudgeRules.ProfileOf(options), Is.EqualTo(JudgeProfileOption.Arcade), "values of the arcade count as arcade");
+            Assert.That(JudgeRules.GetAssist(options), Is.EqualTo(PlayAssists.None));
+
+            options.JudgeValues = JudgeProfileOption.TouchScreen;
+            Assert.That(JudgeRules.GetAssist(options).IsNormalScore(), Is.True, "only the areas differ");
+            Assert.That(JudgeRules.GetAssist(options), Is.Not.EqualTo(PlayAssists.None), "not uploaded");
+            foreach (var change in new Action<JudgeOptions>[] { x => x.SlideWindow = true, x => x.SlideDistance = true, x => x.SlideIntoKeys = true, x => x.HoldReleases = true })
+            {
+                options.JudgeValues = JudgeProfileOption.TouchScreen;
+                change(options);
+                Assert.That(JudgeRules.GetAssist(options), Is.EqualTo(PlayAssists.CustomJudge));
+            }
 
             options.SlideAreasAhead = 3;
             Assert.That(options.JudgeValues, Is.EqualTo(JudgeProfileOption.Custom));

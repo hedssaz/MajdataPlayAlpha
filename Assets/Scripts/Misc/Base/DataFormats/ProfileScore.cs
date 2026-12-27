@@ -5,7 +5,10 @@ using MajdataPlay.Settings;
 #nullable enable
 namespace MajdataPlay
 {
-    /// <summary>A score with the judge profile that it was made with.</summary>
+    /// <summary>
+    /// A score with its judge profile. The arcade profile stands for the normal score, which also has the plays with larger
+    /// touch areas.
+    /// </summary>
     internal readonly struct ProfileScore
     {
         public JudgeProfileOption Profile { get; init; }
@@ -24,12 +27,12 @@ namespace MajdataPlay
         /// <summary>Gets the profiles with a score except that of <see cref="Main"/>.</summary>
         public IReadOnlyList<ProfileScore> Others { get; init; }
 
-        /// <summary>Gets whether the profile must be named. Players who only use the arcade profile never see one.</summary>
-        public bool HasTags { get; init; }
+        /// <summary>Gets whether <see cref="Main"/> must be named. The normal score only is when another profile is selected.</summary>
+        public bool IsMainNamed { get; init; }
 
         /// <summary>Selects what is shown.</summary>
         /// <param name="scores">The profiles that have a score.</param>
-        /// <param name="selected">The selected profile.</param>
+        /// <param name="selected">The selected profile, which is the arcade for all that count for the normal score.</param>
         /// <param name="isClassic">Whether the classic achievements are shown.</param>
         /// <param name="empty">The score to show when there is none.</param>
         public static ProfileScores Create(List<ProfileScore> scores, JudgeProfileOption selected, bool isClassic, MaiScore empty)
@@ -59,7 +62,7 @@ namespace MajdataPlay
             {
                 Main = main,
                 Others = scores,
-                HasTags = scores.Count > 0 || main.Profile != JudgeProfileOption.Arcade || selected != JudgeProfileOption.Arcade
+                IsMainNamed = main.Profile != JudgeProfileOption.Arcade || selected != JudgeProfileOption.Arcade
             };
 
             double AchievementOf(ProfileScore x) => isClassic ? x.Score.Acc.Classic : x.Score.Acc.DX;

@@ -1,4 +1,5 @@
 using System.Collections;
+using MajdataPlay.i18n;
 using MajdataPlay.Net;
 using MajdataPlay.Net.Models;
 using MajdataPlay.Scenes.Game;
@@ -96,25 +97,38 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
             Assert.That(rate.text, Is.EqualTo($"{99.12345:F4}%"));
         }
 
-        /// <summary>Checks the names of the judge profiles beside the score, which only appear when there is more than the arcade.</summary>
+        /// <summary>Checks the names of the judge profiles beside the score, which only appear when there is more than the normal score.</summary>
         [Test]
         public void ScoreDisplayer_NamesProfilesOnlyWhenNeeded()
         {
             var judge = MajEnv.UserSettings.Judge;
             (judge.Mode, judge.JudgeProfile) = (JudgeModeOption.Modern, JudgeProfileOption.Arcade);
             var displayer = CreateScoreDisplayer(Canvas);
+            var normalName = "MAJTEXT_SCORE_NORMAL".i18n();
+            var mobileName = "MAJSETTING_PROPERTY_JudgeProfile_OPTION_Mobile".i18n();
             TextMeshProUGUI? Find(string name) => displayer.transform.Find(name)?.GetComponent<TextMeshProUGUI>();
             var song = ScoredSong("majtest-score-profiles", ChartLevel.Basic, 1, 99);
             displayer.SetScore(song, ChartLevel.Basic);
             Assert.That(Find("Profile"), Is.Null, "as before with arcade scores only");
 
             judge.JudgeProfile = JudgeProfileOption.TouchScreen;
-            ScoredSong("majtest-score-profiles", ChartLevel.Basic, 1, 98);
+            displayer.SetScore(song, ChartLevel.Basic);
+            Assert.That(Find("Profile"), Is.Null, "the same score");
+
             judge.JudgeProfile = JudgeProfileOption.Mobile;
             displayer.SetScore(song, ChartLevel.Basic);
             Assert.That(PrivateMember.GetField<TextMeshProUGUI>(displayer, "_archieveRate").text, Is.EqualTo($"{99:F4}%"));
-            Assert.That(Find("Profile")!.text, Does.EndWith("OPTION_Arcade"));
-            Assert.That(Find("OtherProfiles")!.text, Does.EndWith($"OPTION_TouchScreen {98:F4}%"));
+            Assert.That((Find("Profile")!.text, Find("Profile")!.enabled), Is.EqualTo((normalName, true)), "the selected profile has none");
+
+            ScoredSong("majtest-score-profiles", ChartLevel.Basic, 1, 98);
+            displayer.SetScore(song, ChartLevel.Basic);
+            Assert.That(Find("Profile")!.text, Is.EqualTo(mobileName));
+            Assert.That(Find("OtherProfiles")!.text, Is.EqualTo($"{normalName} {99:F4}%"));
+
+            judge.JudgeProfile = JudgeProfileOption.TouchScreen;
+            displayer.SetScore(song, ChartLevel.Basic);
+            Assert.That(Find("Profile")!.enabled, Is.False);
+            Assert.That(Find("OtherProfiles")!.text, Is.EqualTo($"{mobileName} {98:F4}%"));
 
             judge.JudgeProfile = JudgeProfileOption.Arcade;
             displayer.SetScore(ScoredSong("majtest-score-profiles-2", ChartLevel.Basic, 1, 97), ChartLevel.Basic);

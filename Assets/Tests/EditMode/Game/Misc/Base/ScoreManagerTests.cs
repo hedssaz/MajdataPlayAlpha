@@ -267,10 +267,6 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                     await ScoreManager.SaveScore(CreateResult(song, 1900, 99, ComboState.None, 5, PlayAssists.MobileJudge), ChartLevel.Master);
                     await ScoreManager.SaveScore(CreateResult(song, 1950, 100, ComboState.None, 5, PlayAssists.CustomJudge | PlayAssists.Paused), ChartLevel.Master);
 
-                    await ScoreManager.SaveScore(CreateResult(song, 1800, 95, ComboState.None, 5, PlayAssists.TouchScreenJudge), ChartLevel.Master);
-
-                    judge.JudgeProfile = JudgeProfileOption.TouchScreen;
-                    Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Acc.DX, Is.EqualTo(95));
                     judge.JudgeProfile = JudgeProfileOption.Arcade;
                     Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Acc.DX, Is.EqualTo(90));
                     judge.JudgeProfile = JudgeProfileOption.Mobile;
@@ -287,6 +283,59 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 {
                     judge.JudgeValues = JudgeProfileOption.Mobile;
                     judge.JudgeProfile = previous;
+                }
+            });
+        }
+
+        /// <summary>Checks that plays with larger touch areas and arcade plays share one record, also after a restart.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SaveScore_ArcadeAndTouchScreenShareTheRecord([Values] bool isArcadeFirst, [Values] bool isSecondBetter)
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                await ScoreManager.InitAsync();
+                var song = new FakeSongDetail("shared-record");
+                var judge = MajEnv.UserSettings.Judge;
+                var previous = judge.JudgeProfile;
+                var first = isArcadeFirst ? PlayAssists.None : PlayAssists.TouchScreenJudge;
+                var second = isArcadeFirst ? PlayAssists.TouchScreenJudge : PlayAssists.None;
+                try
+                {
+                    await ScoreManager.SaveScore(CreateResult(song, 1500, 97, ComboState.FC, 5, first), ChartLevel.Master);
+                    // Also after a restart in between, as with the records of older versions.
+                    CloseDatabase();
+                    ResetStore();
+                    await ScoreManager.InitAsync();
+                    await ScoreManager.SaveScore(CreateResult(song, 1600, isSecondBetter ? 99 : 95, ComboState.None, 5, second), ChartLevel.Master);
+                    Check();
+                    CloseDatabase();
+                    ResetStore();
+                    await ScoreManager.InitAsync();
+                    Check();
+                }
+                finally
+                {
+                    judge.JudgeValues = JudgeProfileOption.Mobile;
+                    judge.JudgeProfile = previous;
+                }
+
+                void Check()
+                {
+                    judge.JudgeValues = JudgeProfileOption.TouchScreen;
+                    judge.SlideAreasAhead = 3;
+                    foreach (var profile in new[] { JudgeProfileOption.Arcade, JudgeProfileOption.TouchScreen, JudgeProfileOption.Custom })
+                    {
+                        judge.JudgeProfile = profile;
+                        var score = ScoreManager.GetScore(song, ChartLevel.Master);
+                        Assert.That((score.Acc.DX, score.DXScore, score.PlayCount, score.ComboState), Is.EqualTo((isSecondBetter ? 99d : 97d, 1600L, 2L, ComboState.FC)));
+                        Assert.That(score.Assists, Is.EqualTo(isSecondBetter ? second : first), "how the best was made");
+                        var shown = ScoreManager.GetProfileScores(song, ChartLevel.Master);
+                        Assert.That(shown.Main.Score, Is.SameAs(score));
+                        Assert.That((shown.IsMainNamed, shown.Others.Count), Is.EqualTo((false, 0)));
+                    }
+                    judge.JudgeProfile = JudgeProfileOption.Mobile;
+                    Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).PlayCount, Is.Zero);
                 }
             });
         }
@@ -394,26 +443,29 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             {
                 judge.Mode = JudgeModeOption.Modern;
                 var shown = Shown(JudgeProfileOption.Mobile);
-                Assert.That((shown.Main.Score.PlayCount, shown.Others.Count, shown.HasTags), Is.EqualTo((0L, 0, false)), "no score");
+                Assert.That((shown.Main.Score.PlayCount, shown.Others.Count), Is.EqualTo((0L, 0)), "no score");
 
                 Buckets[hash] = Played(95);
-                shown = Shown(JudgeProfileOption.Arcade);
-                Assert.That((shown.Main.Score.Acc.DX, shown.Others.Count, shown.HasTags), Is.EqualTo((95d, 0, false)), "only arcade, as before");
+                foreach (var selected in new[] { JudgeProfileOption.Arcade, JudgeProfileOption.TouchScreen })
+                {
+                    shown = Shown(selected);
+                    Assert.That((shown.Main.Score.Acc.DX, shown.Others.Count, shown.IsMainNamed), Is.EqualTo((95d, 0, false)), "only a normal score, as before");
+                }
                 shown = Shown(JudgeProfileOption.Mobile);
-                Assert.That((shown.Main.Profile, shown.Main.Score.Acc.DX, shown.HasTags), Is.EqualTo((JudgeProfileOption.Arcade, 95d, true)), "only in another profile");
+                Assert.That((shown.Main.Profile, shown.Main.Score.Acc.DX, shown.IsMainNamed), Is.EqualTo((JudgeProfileOption.Arcade, 95d, true)), "only a normal score");
 
-                Buckets[hash + ScoreManager.TouchScreenKeySuffix] = Played(97, PlayAssists.TouchScreenJudge);
+                Buckets[hash + ScoreManager.MobileKeySuffix] = Played(93, PlayAssists.MobileJudge);
+                shown = Shown(JudgeProfileOption.Mobile);
+                Assert.That((shown.Main.Profile, shown.IsMainNamed, shown.Others[0].Profile), Is.EqualTo((JudgeProfileOption.Mobile, true, JudgeProfileOption.Arcade)), "not the best, but the selected one");
+
+                Buckets.Remove(hash);
                 Buckets[hash + ScoreManager.CustomKeySuffix + ScoreManager.AssistedKeySuffix] = Played(100, PlayAssists.CustomJudge | PlayAssists.Paused);
                 shown = Shown(JudgeProfileOption.TouchScreen);
-                Assert.That((shown.Main.Profile, shown.Main.Score.Acc.DX), Is.EqualTo((JudgeProfileOption.TouchScreen, 97d)), "not the best, but the selected one");
-                Assert.That(Array.ConvertAll(new List<ProfileScore>(shown.Others).ToArray(), x => x.Profile),
-                    Is.EqualTo(new[] { JudgeProfileOption.Arcade, JudgeProfileOption.Custom }));
-                shown = Shown(JudgeProfileOption.Mobile);
-                Assert.That((shown.Main.Profile, shown.Others.Count), Is.EqualTo((JudgeProfileOption.Custom, 2)), "the best of the others");
+                Assert.That((shown.Main.Profile, shown.IsMainNamed, shown.Others.Count), Is.EqualTo((JudgeProfileOption.Custom, true, 1)), "the best of the others");
                 Assert.That(ScoreManager.GetSongScores(song).Easy.Acc.DX, Is.EqualTo(100), "sorting uses what is shown");
                 Assert.That(ScoreManager.GetScore(song, ChartLevel.Easy).PlayCount, Is.Zero, "the result compares within the profile");
                 judge.Mode = JudgeModeOption.Classic;
-                Assert.That(Shown(JudgeProfileOption.Mobile).Main.Profile, Is.EqualTo(JudgeProfileOption.Arcade), "best by the shown achievement");
+                Assert.That(Shown(JudgeProfileOption.TouchScreen).Main.Profile, Is.EqualTo(JudgeProfileOption.Mobile), "best by the shown achievement");
             }
             finally
             {
@@ -437,14 +489,24 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 new MajNetAccountSongScore { LevelHash = hash, Acc = new MajNetAccuracy { DX = 98, Classic = 98 } }
             });
             Buckets[hash] = Played(50);
-            Buckets[hash + ScoreManager.TouchScreenKeySuffix] = Played(99, PlayAssists.TouchScreenJudge);
+            Buckets[hash + ScoreManager.MobileKeySuffix] = Played(99, PlayAssists.MobileJudge);
             try
             {
                 judge.JudgeProfile = selected;
-                var shown = ScoreManager.GetProfileScores(song, ChartLevel.Easy);
-                var all = new List<ProfileScore>(shown.Others) { shown.Main };
-                Assert.That(all.Find(x => x.Profile == JudgeProfileOption.Arcade).Score.Acc.DX, Is.EqualTo(98));
-                Assert.That(shown.Main.Profile, Is.EqualTo(selected == JudgeProfileOption.Arcade ? JudgeProfileOption.Arcade : JudgeProfileOption.TouchScreen));
+                Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98));
+                Buckets[hash] = Played(98.5);
+                Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98), "an arcade score that the account does not have, as before");
+                Buckets[hash] = Played(98.5, PlayAssists.TouchScreenJudge);
+                Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98.5), "never sent to the account, but not hidden");
+                Buckets[hash] = Played(97, PlayAssists.TouchScreenJudge);
+                Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98));
+
+                ProfileScore Normal()
+                {
+                    var shown = ScoreManager.GetProfileScores(song, ChartLevel.Easy);
+                    Assert.That(shown.Main.Profile, Is.EqualTo(selected == JudgeProfileOption.Mobile ? JudgeProfileOption.Mobile : JudgeProfileOption.Arcade));
+                    return new List<ProfileScore>(shown.Others) { shown.Main }.Find(x => x.Profile == JudgeProfileOption.Arcade);
+                }
             }
             finally
             {
