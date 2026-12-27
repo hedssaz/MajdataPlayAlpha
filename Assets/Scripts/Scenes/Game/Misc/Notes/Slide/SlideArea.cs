@@ -138,6 +138,22 @@ namespace MajdataPlay.Scenes.Game.Notes.Slide
         {
 
         }
+        /// <summary>Creates the same areas without any press. The copy must be disposed too.</summary>
+        internal SlideArea CopyUnpressed()
+        {
+            ThrowIfDisposed();
+            Span<(SensorArea, bool)> types = stackalloc (SensorArea, bool)[_areas.Length];
+            for (var i = 0; i < types.Length; i++)
+            {
+                types[i] = (_areas.Span[i].TargetArea, _areas.Span[i].IsLast);
+            }
+            return new SlideArea(types, _arrowProgressWhenOn, _arrowProgressWhenFinished)
+            {
+                IsSkippable = IsSkippable,
+                Policy = Policy
+            };
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Mirror(SensorArea baseLine)
         {

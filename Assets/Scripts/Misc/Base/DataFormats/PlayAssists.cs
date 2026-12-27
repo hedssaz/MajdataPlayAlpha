@@ -15,6 +15,8 @@ namespace MajdataPlay
         /// <summary>The mobile judge profile.</summary>
         MobileJudge = 2,
         /// <summary>Judge rules set by the player.</summary>
-        CustomJudge = 4
+        CustomJudge = 4,
+        /// <summary>The judge profile with larger touch areas and the windows of the arcade.</summary>
+        TouchScreenJudge = 8
     }
 }

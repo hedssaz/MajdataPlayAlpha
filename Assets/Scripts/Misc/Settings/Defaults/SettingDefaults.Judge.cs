@@ -5,7 +5,7 @@ namespace MajdataPlay.Settings
     {
         public static class Judge
         {
-            /// <summary>New installations on phones and tablets start with <see cref="JudgeProfileOption.Mobile"/>.</summary>
+            /// <summary>New installations on phones and tablets start with <see cref="JudgeProfileOption.TouchScreen"/>.</summary>
             public const JudgeProfileOption JudgeProfile = JudgeProfileOption.Arcade;
 
             // The custom profile starts with the values of the mobile one, see JudgeProfiles.

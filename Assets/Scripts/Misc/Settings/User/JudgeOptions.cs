@@ -7,6 +7,7 @@ namespace MajdataPlay.Settings
 {
     public class JudgeOptions
     {
+        [OptionEnumerator(typeof(JudgeProfileEnumerator))]
         public JudgeProfileOption JudgeProfile { get; set; } = SettingDefaults.Judge.JudgeProfile;
 
         /// <summary>The profile whose values the custom items have. Setting it copies them.</summary>

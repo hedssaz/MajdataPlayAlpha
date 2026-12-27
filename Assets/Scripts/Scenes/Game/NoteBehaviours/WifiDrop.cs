@@ -273,21 +273,23 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 IsCheckable = true;
             }
 
+            CheckArcadeStart();
+
             if (!IsJudged)
             {
-                if (IsFinished)
+                if (IsFinished && TryGetEnd(out var endSec))
                 {
                     HideAllBar();
                     if (IsClassic)
                     {
-                        JudgeClassic(thisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                        JudgeClassic(endSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
                     }
                     else
                     {
-                        Judge(thisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                        Judge(endSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
                     }
                 }
-                else if (isTooLate)
+                else if (isTooLate && !IsFinished)
                 {
                     TooLateJudge();
                 }
@@ -662,6 +664,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         void OnDestroy()
         {
             DisposeAlphaWifi();
+            DisposeArcadeProgress();
             _wifiTable.Dispose();
         }
     }

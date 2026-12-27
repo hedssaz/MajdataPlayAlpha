@@ -297,6 +297,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         protected virtual SensorCheckResult SensorCheck()
         {
             ClaimAreas();
+            FollowArcadeProgress();
             if (AutoplayMode == AutoplayModeOption.Enable || !IsCheckable)
             {
                 return default;
@@ -327,6 +328,69 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 IsAnyAreaTriggered = isAnyAreaTriggered,
                 LastTriggerAreas = _lastTriggerAreas
             };
+        }
+
+        /// <summary>The progress with the arcade areas, while larger ones are used with the windows of the arcade.</summary>
+        ArcadeProgress? _arcadeProgress;
+        float? _reachedSeconds;
+
+        void FollowArcadeProgress()
+        {
+            if (Rules.SlideWindow || Rules.SlideCircles <= 0 || IsMine || IsEnded || !IsInited || AutoplayMode != AutoplayModeOption.Disable)
+            {
+                return;
+            }
+            _arcadeProgress ??= new ArcadeProgress(JudgeQueues);
+            var input = new ArcadeInput(NoteManager);
+            if (_arcadeProgress.Advance(ref input) && Parent is SlideBase { _arcadeProgress: { } parent })
+            {
+                parent.Finish();
+            }
+        }
+
+        /// <summary>Lets the arcade progress start under the same conditions as the slide itself.</summary>
+        protected void CheckArcadeStart()
+        {
+            if (_arcadeProgress is { IsCheckable: false } progress)
+            {
+                progress.IsCheckable = Parent is SlideBase { _arcadeProgress: { } parent } ? parent.Remaining <= 1 : IsCheckable;
+            }
+        }
+
+        /// <summary>Gets the time that counts for a slide whose areas are all done.</summary>
+        /// <returns>Whether the slide ends now. Otherwise a better time can still come.</returns>
+        protected bool TryGetEnd(out float seconds)
+        {
+            seconds = ThisFrameSec;
+            if (_arcadeProgress is not { } progress)
+            {
+                return true;
+            }
+            var reached = _reachedSeconds ??= ThisFrameSec;
+            var best = IsClassic
+                ? SLIDE_JUDGE_CLASSIC_FAST_SEG_1ST_PERFECT_MSEC
+                : (SLIDE_JUDGE_SEG_BASE_3RD_PERFECT_MSEC + MathF.Min(LastWaitTimeSec * 250, SLIDE_JUDGE_MAXIMUM_ALLOWED_EXT_LENGTH_MSEC)) * 0.333333f;
+            var worst = IsClassic ? SLIDE_JUDGE_CLASSIC_LATE_SEG_3RD_GREAT_MSEC : SLIDE_JUDGE_SEG_3RD_GREAT_MSEC;
+            var end = SlideEnd.Decide(reached, ThisFrameSec, progress.Remaining == 0, Tracers.HasFinger(NoteManager.SlideFingers),
+                JudgeTimingWithOffset + USERSETTING_TOUCHPANEL_OFFSET_SEC, best / 1000, worst / 1000);
+            seconds = end ?? seconds;
+            return end is not null;
+        }
+
+        protected void DisposeArcadeProgress()
+        {
+            _arcadeProgress?.Dispose();
+            _arcadeProgress = null;
+        }
+
+        readonly struct ArcadeInput : ISlideInput
+        {
+            readonly NoteManager _noteManager;
+
+            public ArcadeInput(NoteManager noteManager) => _noteManager = noteManager;
+
+            public bool IsPressed(SensorArea area, out bool isArcadePressed) =>
+                isArcadePressed = _noteManager.CheckSensorStatusInThisFrame(area, SwitchStatus.On, true);
         }
 
         /// <summary>The areas under the fingers.</summary>

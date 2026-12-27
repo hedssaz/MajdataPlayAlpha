@@ -45,6 +45,7 @@ namespace MajdataPlay.Scenes.Game.Judging
 
         public static JudgeRules From(JudgeOptions options) => options.JudgeProfile switch
         {
+            JudgeProfileOption.TouchScreen => JudgeProfiles.TouchScreen,
             JudgeProfileOption.Mobile => JudgeProfiles.Mobile,
             JudgeProfileOption.Custom => FromItems(options),
             _ => JudgeProfiles.Arcade
@@ -71,6 +72,7 @@ namespace MajdataPlay.Scenes.Game.Judging
         /// <summary>Gets the mark of the scores that the settings lead to.</summary>
         public static PlayAssists GetAssist(JudgeOptions options) => ProfileOf(options) switch
         {
+            JudgeProfileOption.TouchScreen => PlayAssists.TouchScreenJudge,
             JudgeProfileOption.Mobile => PlayAssists.MobileJudge,
             JudgeProfileOption.Custom => PlayAssists.CustomJudge,
             _ => PlayAssists.None
@@ -104,11 +106,21 @@ namespace MajdataPlay.Scenes.Game.Judging
             HoldReleases = true     // section 1.4
         };
 
-        /// <summary>Gets the profile whose values the custom items have, or custom when they are different from both.</summary>
+        /// <summary>The areas of <see cref="Mobile"/>, but everything about time stays as in the arcade.</summary>
+        public static readonly JudgeRules TouchScreen = new()
+        {
+            SlideAreasAhead = Mobile.SlideAreasAhead,
+            TouchCircles = Mobile.TouchCircles,
+            SlideCircles = Mobile.SlideCircles,
+            KeysByDirection = Mobile.KeysByDirection
+        };
+
+        /// <summary>Gets the profile whose values the custom items have, or custom when they are different from all.</summary>
         public static JudgeProfileOption FindValues(JudgeOptions options)
         {
             var values = JudgeRules.FromItems(options);
             return values.IsSameAs(Arcade) ? JudgeProfileOption.Arcade
+                : values.IsSameAs(TouchScreen) ? JudgeProfileOption.TouchScreen
                 : values.IsSameAs(Mobile) ? JudgeProfileOption.Mobile : JudgeProfileOption.Custom;
         }
 
@@ -119,7 +131,12 @@ namespace MajdataPlay.Scenes.Game.Judging
             {
                 return;
             }
-            var values = profile == JudgeProfileOption.Mobile ? Mobile : Arcade;
+            var values = profile switch
+            {
+                JudgeProfileOption.TouchScreen => TouchScreen,
+                JudgeProfileOption.Mobile => Mobile,
+                _ => Arcade
+            };
             options.SlideWindow = values.SlideWindow;
             options.SlideDistance = values.SlideDistance;
             options.SlideAreasAhead = values.SlideAreasAhead;

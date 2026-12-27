@@ -338,6 +338,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         void OnDestroy()
         {
             Table?.Dispose();
+            DisposeArcadeProgress();
             StarPositions.Dispose();
             StarRotations.Dispose();
         }

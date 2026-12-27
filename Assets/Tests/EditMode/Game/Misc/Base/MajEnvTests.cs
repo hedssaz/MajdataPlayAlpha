@@ -336,6 +336,29 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             Assert.That(_root.FindFile("system-settings.json.bak"), Is.Null);
         }
 
+        /// <summary>Checks that the judge profiles saved by the version with three of them keep their meaning.</summary>
+        [TestCase("\"Arcade\"", JudgeProfileOption.Arcade)]
+        [TestCase("\"Mobile\"", JudgeProfileOption.Mobile)]
+        [TestCase("\"Custom\"", JudgeProfileOption.Custom)]
+        [TestCase("0", JudgeProfileOption.Arcade)]
+        [TestCase("1", JudgeProfileOption.Mobile)]
+        [TestCase("2", JudgeProfileOption.Custom)]
+        public void InitSettings_KeepsSavedJudgeProfile(string saved, JudgeProfileOption expected)
+        {
+            _root.CreateFile("settings.json").WriteAllText("{\"Judge\":{\"JudgeProfile\":" + saved + ",\"SlideWindow\":true,\"SlideDistance\":false," +
+                "\"SlideAreasAhead\":2,\"TouchCircles\":0.8,\"SlideCircles\":0.9,\"KeysByDirection\":true,\"SlideIntoKeys\":true,\"HoldReleases\":false}}");
+
+            Step("InitSettings");
+
+            var judge = MajEnv.UserSettings.Judge;
+            Assert.That(judge.JudgeProfile, Is.EqualTo(expected));
+            Assert.That((judge.SlideWindow, judge.SlideDistance, judge.SlideAreasAhead, judge.TouchCircles, judge.SlideCircles, judge.HoldReleases),
+                Is.EqualTo((true, false, 2, .8f, .9f, false)));
+            Step("OnSave", null, null);
+            var name = JObject.Parse(_root.FindFile("settings.json")!.ReadAllText())["Judge"]!["JudgeProfile"]!.Value<string>();
+            Assert.That(name, Is.EqualTo(expected.ToString()));
+        }
+
         /// <summary>Checks that a save writes both files through temporary siblings and leaves no temporary file behind.</summary>
         [Test]
         public void OnSave_ReplacesFilesWithoutTemporaryLeftovers()

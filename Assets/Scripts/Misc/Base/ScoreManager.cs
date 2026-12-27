@@ -40,6 +40,8 @@ namespace MajdataPlay
         internal const string AssistedKeySuffix = "#assisted";
         /// <summary>Follows the level hash in the identity of a score made with the mobile judge profile.</summary>
         internal const string MobileKeySuffix = "#mobile";
+        /// <summary>Follows the level hash in the identity of a score made with the touchscreen judge profile.</summary>
+        internal const string TouchScreenKeySuffix = "#touch";
         /// <summary>Follows the level hash in the identity of a score made with custom judge rules.</summary>
         internal const string CustomKeySuffix = "#custom";
         /// <summary>Reads legacy judge records without appending to their default collections.</summary>
@@ -158,7 +160,8 @@ namespace MajdataPlay
         /// <summary>Gets the identity of a record.</summary>
         private static string GetRecordKey(string hash, PlayAssists assists)
         {
-            var key = (assists & PlayAssists.MobileJudge) != 0 ? hash + MobileKeySuffix
+            var key = (assists & PlayAssists.TouchScreenJudge) != 0 ? hash + TouchScreenKeySuffix
+                : (assists & PlayAssists.MobileJudge) != 0 ? hash + MobileKeySuffix
                 : (assists & PlayAssists.CustomJudge) != 0 ? hash + CustomKeySuffix : hash;
             return (assists & PlayAssists.Paused) != 0 ? key + AssistedKeySuffix : key;
         }

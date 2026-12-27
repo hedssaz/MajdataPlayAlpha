@@ -617,6 +617,13 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             var isButtonPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On);
             var isSensorPressed = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
             var isPressed = isButtonPressed || isSensorPressed;
+            if (isPressed && IsClassic && Rules.HasWideAreas && !ForgivesReleases &&
+                GetRemainingTime() + USERSETTING_TOUCHPANEL_OFFSET_SEC < HOLD_CLASSIC_END_JUDGE_PERFECT_FAST_AREA_MSEC / 1000)
+            {
+                // The release is judged now, so staying beside the arcade area must not make it later than in the arcade.
+                isPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On, true) ||
+                    NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On, true);
+            }
             MeasureRelease(isPressed);
             if (!_bodyCheckRange.InRange(ThisFrameSec) || !NoteController.IsStart)
             {

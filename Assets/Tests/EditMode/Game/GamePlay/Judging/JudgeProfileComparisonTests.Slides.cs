@@ -24,6 +24,10 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         const float Begin = 1f;
         const float StarStart = 1.5f;
 
+        // The limits of the best and of the last Great in the modern mode.
+        const float BestSec = 14 * Frame / 3;
+        const float WorstSec = 29 * Frame;
+
         static readonly string[] Traces =
         {
             "exact", "offset 0.2", "offset 0.3", "cut corners", "80% size", "stops short", "0.2 s early", "0.3 s late", "rushed"
@@ -74,7 +78,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
 
         /// <summary>Plays a slide.</summary>
         /// <returns>The time when it was done, if it was, and the number of areas that were passed.</returns>
-        (float? Seconds, int Passed) PlaySlide(string shape, List<Finger> fingers, JudgeRules rules, float end)
+        (float? Seconds, int Passed) PlaySlide(string shape, List<Finger> fingers, JudgeRules rules, float end, float judgeSeconds = 0)
         {
             using var table = shape == "wifi" ? null : SlideTables.FindTableByName(shape)!;
             using var wifi = shape == "wifi" ? SlideTables.GetWifiTable(1) : null;
@@ -82,6 +86,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             var count = queues[0].Length;
             var presses = new TouchPresses(rules, Neighbors);
             var tracers = new SlideTracers();
+            using var arcade = rules.SlideCircles > 0 && !rules.SlideWindow ? new ArcadeProgress(queues) { IsCheckable = true } : null;
+            float? reached = null;
             var areas = new RealAreas(_camera);
             var begun = new bool[fingers.Count];
             for (var now = .5f; now < end; now += Frame)
@@ -114,15 +120,26 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                     Fingers = rules.SlideCircles > 0 ? presses.SlideFingers.ToList() : direct, Tracers = tracers,
                     IsStarMoving = now >= StarStart, HasLargeAreas = rules.SlideCircles > 0
                 };
+                var arcadeInput = new SlideInput { Fingers = input.Fingers, Tracers = tracers };
+                arcade?.Advance(ref arcadeInput);
                 tracers.BeginFrame(input.Fingers);
                 SlideArea? last = null;
                 for (var i = 0; i < queues.Length; i++)
                 {
                     SlideProgress.Advance(ref queues[i], rules.SlideAreasAhead, ref input, ref last);
                 }
-                if (queues.All(x => x.IsEmpty))
+                if (!queues.All(x => x.IsEmpty))
+                {
+                    continue;
+                }
+                if (arcade is null)
                 {
                     return (now, count);
+                }
+                reached ??= now;
+                if (SlideEnd.Decide(reached.Value, now, arcade.Remaining == 0, tracers.HasFinger(input.Fingers), judgeSeconds, BestSec, WorstSec) is { } seconds)
+                {
+                    return (seconds, count);
                 }
             }
             return (null, count - queues.Max(x => x.Length));
@@ -166,12 +183,13 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         [Test]
         public void Slides_AreTracedAtLeastAsEasilyAsInTheArcadeProfile()
         {
-            var table = new StringBuilder("trace | done in time: arcade, mobile\n");
+            var table = new StringBuilder("trace | done in time: arcade, touchscreen, mobile | best grade: arcade, touchscreen\n");
             var shapes = LoadShapes();
             foreach (var how in Traces)
             {
                 var random = new Random(3);
-                var done = (Arcade: 0, Mobile: 0);
+                var done = (Arcade: 0, Touch: 0, Mobile: 0);
+                var best = (Arcade: 0, Touch: 0);
                 foreach (var (name, paths) in shapes)
                 {
                     var seconds = LengthOf(paths[0]) / (2 + (float)random.NextDouble() * 4);
@@ -179,15 +197,25 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                     var fingers = paths.Select(x => Trace(x, how, seconds, new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)))).ToList();
                     var arcade = PlaySlide(name, fingers, JudgeProfiles.Arcade, StarStart + seconds + .6f);
                     var mobile = PlaySlide(name, fingers, JudgeProfiles.Mobile, StarStart + seconds + .6f);
+                    // The judge time is a bit before the end, like in the slide tables.
+                    var judge = StarStart + seconds * .85f;
+                    var touch = PlaySlide(name, fingers, JudgeProfiles.TouchScreen, StarStart + seconds + .6f, judge);
+                    float ErrorOf((float? Seconds, int Passed) x) => x.Seconds is { } time ? Mathf.Max(Mathf.Abs(time - judge) - BestSec, 0) : 9;
+                    Assert.That(touch.Passed, Is.GreaterThanOrEqualTo(arcade.Passed), $"{how} {name}");
+                    Assert.That(ErrorOf(touch), Is.LessThanOrEqualTo(ErrorOf(arcade) + .0001f), $"{how} {name}: {arcade} {touch}, best {judge}");
+                    done.Touch += touch.Seconds is null ? 0 : 1;
+                    best.Arcade += ErrorOf(arcade) == 0 ? 1 : 0;
+                    best.Touch += ErrorOf(touch) == 0 ? 1 : 0;
                     done.Arcade += arcade.Seconds is null ? 0 : 1;
                     done.Mobile += mobile.Seconds is null ? 0 : 1;
                     Assert.That(mobile.Passed, Is.GreaterThanOrEqualTo(arcade.Passed), $"{how} {name}");
                     Assert.That(mobile.Seconds ?? float.MaxValue, Is.LessThanOrEqualTo(arcade.Seconds ?? float.MaxValue), $"{how} {name}");
                 }
-                table.AppendLine($"{how} | {done.Arcade} | {done.Mobile} of {shapes.Count}");
+                table.AppendLine($"{how} | {done.Arcade} | {done.Touch} | {done.Mobile} of {shapes.Count} | {best.Arcade} | {best.Touch}");
                 if (how is not ("offset 0.3" or "stops short"))
                 {
                     Assert.That(done.Mobile, Is.EqualTo(shapes.Count), how);
+                    Assert.That(done.Touch, Is.EqualTo(shapes.Count), how);
                 }
             }
             TestContext.WriteLine(table);
@@ -211,7 +239,9 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                             .Select(_ => CreateStray(stray, paths, seconds, random)).ToList();
                         var arcade = PlaySlide(name, fingers, JudgeProfiles.Arcade, StarStart + seconds);
                         var mobile = PlaySlide(name, fingers, JudgeProfiles.Mobile, StarStart + seconds);
+                        var touch = PlaySlide(name, fingers, JudgeProfiles.TouchScreen, StarStart + seconds, StarStart + seconds * .85f);
                         Assert.That(mobile, Is.EqualTo(arcade), $"{stray} {name}");
+                        Assert.That(touch, Is.EqualTo(arcade), $"{stray} {name}");
                         passed.Arcade += arcade.Passed;
                         passed.Mobile += mobile.Passed;
                     }

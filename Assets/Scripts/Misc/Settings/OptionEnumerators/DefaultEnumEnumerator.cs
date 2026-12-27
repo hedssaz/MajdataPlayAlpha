@@ -26,7 +26,7 @@ public class DefaultEnumEnumerator : OptionEnumeratorBase, IOptionEnumerator
             throw new InvalidOperationException("Type provided must be an Enum");
         }
         // Enumerators may mutate their arrays; keep the global constants immutable.
-        OptionValues = (object[])DisabledValues.Filter(SettingReflectionCache.GetEnumValues(Type), Name).Clone();
+        OptionValues = (object[])DisabledValues.Filter(GetValues(), Name).Clone();
         InitValueTexts();
         var value = Value;
         ValueIndex = Array.IndexOf(OptionValues, value);
@@ -40,4 +40,7 @@ public class DefaultEnumEnumerator : OptionEnumeratorBase, IOptionEnumerator
             }
         }
     }
+
+    /// <summary>Gets the constants of the enum in the order of the choices.</summary>
+    private protected virtual object[] GetValues() => SettingReflectionCache.GetEnumValues(Type);
 }

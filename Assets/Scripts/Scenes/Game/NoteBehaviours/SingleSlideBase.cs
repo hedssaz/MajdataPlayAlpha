@@ -211,26 +211,28 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 }
             }
 
+            CheckArcadeStart();
+
             var isJudgable = ConnectInfo.IsGroupPartEnd || !ConnectInfo.IsConnSlide;
 
             if (isJudgable)
             {
                 if (!IsJudged)
                 {
-                    if (IsFinished)
+                    if (IsFinished && TryGetEnd(out var endSec))
                     {
                         HideAllBar();
                         if (IsClassic)
                         {
-                            JudgeClassic(thisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                            JudgeClassic(endSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
                         }
                         else
                         {
-                            Judge(thisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                            Judge(endSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
                         }
                         return;
                     }
-                    else if (isTooLate)
+                    else if (isTooLate && !IsFinished)
                     {
                         TooLateJudge();
                     }

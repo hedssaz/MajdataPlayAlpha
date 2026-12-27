@@ -315,6 +315,103 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
             Assert.That(later.State, Is.Not.EqualTo(NoteStatus.End));
         }
 
+        /// <summary>Presses in the arcade areas get the same results in the touchscreen profile as in the arcade.</summary>
+        [UnityTest]
+        public IEnumerator TouchScreen_HasTheTimesOfTheArcade([Values(JudgeModeOption.Modern, JudgeModeOption.Classic)] JudgeModeOption mode)
+        {
+            for (var offset = -900; offset <= 750; offset += 75)
+            {
+                var grades = new JudgeGrade[2, 3];
+                for (var i = 0; i < 2; i++)
+                {
+                    yield return Restart(i == 0 ? JudgeProfileOption.Arcade : JudgeProfileOption.TouchScreen, mode);
+                    var slide = CreateSlide();
+                    var tap = _rig.SpawnTap(GameplayRig.TapInfo(startPos: 6));
+                    var hold = _rig.SpawnHold(GameplayRig.HoldInfo(startPos: 7));
+                    yield return null;
+                    var end = 2f + offset / 1000f;
+                    var before = new bool[3];
+                    var (wasTap, wasHold) = (false, false);
+                    Play(.4f, 3.2f, seconds =>
+                    {
+                        var area = seconds < end - .2f ? 0 : seconds < end - .1f ? 1 : seconds < end - .001f ? 2 : seconds < end + .1f ? 3 : 0;
+                        for (var x = 0; x < 3; x++)
+                        {
+                            SetSensor(SensorArea.A1 + x, before[x], area == x + 1);
+                            before[x] = area == x + 1;
+                        }
+                        if (area > 0)
+                        {
+                            _rig.AddContact(On(SensorArea.A1 + area - 1, 1, seconds - Frame < end - .2f));
+                        }
+                        var tapSeconds = 1 + offset / 6000f;
+                        var isTap = seconds >= tapSeconds && seconds < tapSeconds + .08f;
+                        SetSensor(SensorArea.A6, wasTap, isTap);
+                        if (isTap)
+                        {
+                            _rig.AddContact(On(SensorArea.A6, 2, !wasTap));
+                        }
+                        wasTap = isTap;
+                        // Released at the same offset from the end of the hold.
+                        var isHold = seconds >= .999f && seconds < end;
+                        SetSensor(SensorArea.A7, wasHold, isHold);
+                        if (isHold)
+                        {
+                            _rig.AddContact(On(SensorArea.A7, 3, !wasHold));
+                        }
+                        wasHold = isHold;
+                    });
+                    (grades[i, 0], grades[i, 1], grades[i, 2]) = (ResultOf(slide), ResultOf(tap), ResultOf(hold));
+                }
+                for (var note = 0; note < 3; note++)
+                {
+                    Assert.That(grades[1, note], Is.EqualTo(grades[0, note]), $"{new[] { "slide", "tap", "hold" }[note]} at {offset} ms");
+                }
+            }
+
+            static PointerContact On(SensorArea area, int id, bool hasBegun) => new()
+            {
+                Id = id, IsOnField = true, HasBegun = hasBegun, Position = WideTouchAreas.Center(area) * JudgeProfiles.Ring,
+                Areas = AreaBit(area), ClickedAreas = hasBegun ? AreaBit(area) : 0
+            };
+        }
+
+        /// <summary>
+        /// A finger that comes to the end of a slide early and beside the arcade area. When it then arrives in the arcade
+        /// area in time, that counts.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TouchScreen_EarlyEndBesideTheArea_WaitsForTheArrival([Values] bool arrives)
+        {
+            _rig.SetJudgeProfile(JudgeProfileOption.TouchScreen);
+            var slide = CreateSlide();
+            yield return null;
+            var (a, b, c) = (WideTouchAreas.Center(SensorArea.A1), WideTouchAreas.Center(SensorArea.A2), WideTouchAreas.Center(SensorArea.A3));
+            var beside = c + (b - c).normalized * (JudgeProfiles.CircleRadiusA * .9f);
+            var previous = 0;
+            Play(.4f, 2.8f, seconds =>
+            {
+                var step = seconds < 1f ? 0 : seconds < 1.1f ? 1 : seconds < 1.2f ? 2 : seconds < 1.85f ? 3 : seconds < 2f ? 4 : 5;
+                var area = step switch { 1 => 1, 2 => 2, 4 when arrives => 3, _ => 0 };
+                for (var x = 1; x <= 3; x++)
+                {
+                    SetSensor(SensorArea.A1 + x - 1, previous == x, area == x);
+                }
+                previous = area;
+                if (step is > 0 and < 4 || (step == 4 && arrives))
+                {
+                    _rig.AddContact(new PointerContact
+                    {
+                        Id = 1, IsOnField = true, HasBegun = seconds < 1f + Frame / 2,
+                        Position = (step == 1 ? a : step == 2 ? b : step == 3 ? beside : c) * JudgeProfiles.Ring,
+                        Areas = area == 0 ? 0 : AreaBit(SensorArea.A1 + area - 1)
+                    });
+                }
+            });
+            Assert.That(slide.IsEnded, Is.True);
+            Assert.That(ResultOf(slide), arrives ? Is.EqualTo(JudgeGrade.Perfect) : Is.EqualTo(JudgeGrade.FastGood));
+        }
+
         SlideDrop CreateSlide()
         {
             var slide = _rig.SpawnSlide<SlideDrop>(_rig.CreateSlideTemplate("line3"));

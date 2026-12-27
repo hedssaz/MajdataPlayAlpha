@@ -2,6 +2,7 @@ using System;
 using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes;
 using MajdataPlay.Settings;
+using MajdataPlay.Settings.OptionEnumerators;
 using NUnit.Framework;
 
 #nullable enable
@@ -67,6 +68,55 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             Assert.That(LenientGrades.Better(JudgeGrade.Miss, JudgeGrade.LateGood), Is.EqualTo(JudgeGrade.LateGood));
             Assert.That(LenientGrades.Better(JudgeGrade.FastGood, JudgeGrade.Perfect), Is.EqualTo(JudgeGrade.Perfect));
         }
+
+        [Test]
+        public void Profiles_TouchScreenHasTheAreasOfMobileAndTheTimesOfTheArcade()
+        {
+            var (touch, mobile, arcade) = (JudgeProfiles.TouchScreen, JudgeProfiles.Mobile, JudgeProfiles.Arcade);
+            Assert.That((touch.TouchCircles, touch.SlideCircles, touch.KeysByDirection), Is.EqualTo((mobile.TouchCircles, mobile.SlideCircles, mobile.KeysByDirection)));
+            Assert.That((touch.SlideWindow, touch.SlideDistance, touch.SlideIntoKeys, touch.HoldReleases, touch.SlideAreasAhead),
+                Is.EqualTo((arcade.SlideWindow, arcade.SlideDistance, arcade.SlideIntoKeys, arcade.HoldReleases, arcade.SlideAreasAhead)));
+        }
+
+        [TestCase(JudgeProfileOption.Arcade)]
+        [TestCase(JudgeProfileOption.TouchScreen)]
+        [TestCase(JudgeProfileOption.Mobile)]
+        public void Profiles_ValuesCanBeCopied(JudgeProfileOption profile)
+        {
+            var options = new JudgeOptions { JudgeProfile = JudgeProfileOption.Custom, SlideAreasAhead = 4, JudgeValues = profile };
+            Assert.That(options.JudgeValues, Is.EqualTo(profile));
+        }
+
+        [Test]
+        public void Profiles_AreListedFromStrictToEasy()
+        {
+            var options = new JudgeOptions { JudgeProfile = JudgeProfileOption.Arcade };
+            var enumerator = new JudgeProfileEnumerator();
+            enumerator.Init(typeof(JudgeOptions).GetProperty(nameof(JudgeOptions.JudgeProfile))!, options);
+            var order = new System.Collections.Generic.List<JudgeProfileOption>();
+            for (var i = 0; i < 4; i++)
+            {
+                order.Add(options.JudgeProfile);
+                enumerator.MoveNext();
+            }
+            Assert.That(order, Is.EqualTo(new[]
+            {
+                JudgeProfileOption.Arcade, JudgeProfileOption.TouchScreen, JudgeProfileOption.Mobile, JudgeProfileOption.Custom
+            }));
+        }
+
+        // The larger areas are done 300 ms before the best time 1.3.
+        [TestCase(1.1f, false, true, null)]
+        [TestCase(1.1f, false, false, 1f, Description = "the finger left")]
+        [TestCase(1.35f, true, true, 1.35f, Description = "the arcade areas are done at a better time")]
+        [TestCase(1.59f, false, true, null)]
+        [TestCase(1.61f, false, true, 1f, Description = "nothing better can come")]
+        public void SlideEnd_UsesTheBetterTime(float now, bool isArcadeDone, bool isTraced, float? expected) =>
+            Assert.That(SlideEnd.Decide(1, now, isArcadeDone, isTraced, 1.3f, .08f, .48f), Is.EqualTo(expected));
+
+        [Test]
+        public void SlideEnd_InTime_CountsAtOnce() =>
+            Assert.That(SlideEnd.Decide(1.25f, 1.25f, false, true, 1.3f, .08f, .48f), Is.EqualTo(1.25f));
 
         [Test]
         public void Profiles_CustomCopiesAndComparesValues()

@@ -160,6 +160,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                                                                [Values(.08f, .15f, .25f)] float aim)
         {
             var arcadeGrades = new int[5];
+            var touchGrades = new int[5];
             var mobileGrades = new int[5];
             for (var seed = 0; seed < 25; seed++)
             {
@@ -168,12 +169,17 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                 {
                     arcadeGrades[Grade(note)]++;
                 }
+                foreach (var note in PlayedSong.Play(chart, fingers, JudgeProfiles.TouchScreen, new RealAreas(_camera)))
+                {
+                    touchGrades[Grade(note)]++;
+                }
                 foreach (var note in PlayedSong.Play(chart, fingers, JudgeProfiles.Mobile, new RealAreas(_camera)))
                 {
                     mobileGrades[Grade(note)]++;
                 }
             }
             TestContext.WriteLine($"{kind} | aim {aim} | {string.Join(" ", arcadeGrades)} | {string.Join(" ", mobileGrades)}");
+            Assert.That(touchGrades, Is.EqualTo(mobileGrades), "touches have the same rules in both");
             Assert.That(mobileGrades[4], Is.LessThanOrEqualTo(arcadeGrades[4]));
             Assert.That(mobileGrades[0], Is.GreaterThanOrEqualTo(arcadeGrades[0]));
             if (!kind.StartsWith("run"))
@@ -219,6 +225,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             foreach (var group in Patterns().GroupBy(x => x.Name.Substring(0, x.Name.LastIndexOf(' '))))
             {
                 var arcadeGrades = new int[5];
+                var touchGrades = new int[5];
                 var mobileGrades = new int[5];
                 var worse = 0;
                 foreach (var (pattern, chart) in group)
@@ -230,20 +237,23 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                         var fingers = chart.Select(x => Tap(x.Item2 + Spread(timeError),
                             Center(x.Item1) + new Vector2(Spread(aimError), Spread(aimError)), .05f + (float)random.NextDouble() * .05f)).ToList();
                         var arcade = PlayedSong.Play(chart, fingers, JudgeProfiles.Arcade, new RealAreas(_camera));
+                        var touch = PlayedSong.Play(chart, fingers, JudgeProfiles.TouchScreen, new RealAreas(_camera));
                         var mobile = PlayedSong.Play(chart, fingers, JudgeProfiles.Mobile, new RealAreas(_camera));
                         for (var i = 0; i < arcade.Count; i++)
                         {
                             arcadeGrades[Grade(arcade[i])]++;
+                            touchGrades[Grade(touch[i])]++;
                             mobileGrades[Grade(mobile[i])]++;
-                            if (Grade(mobile[i]) > Grade(arcade[i]))
+                            if (Grade(touch[i]) > Grade(arcade[i]) || Grade(mobile[i]) > Grade(arcade[i]))
                             {
                                 worse++;
-                                TestContext.WriteLine($"{pattern} seed {seed} note {i} zone {arcade[i].Zone}: {arcade[i].Error} -> {mobile[i].Error}");
+                                TestContext.WriteLine($"{pattern} seed {seed} note {i} zone {arcade[i].Zone}: {arcade[i].Error} -> {touch[i].Error}, {mobile[i].Error}");
                             }
                         }
                     }
                 }
-                table.AppendLine($"{name} | {group.Key} | {string.Join(" ", arcadeGrades)} | {string.Join(" ", mobileGrades)} | {worse}");
+                table.AppendLine($"{name} | {group.Key} | {string.Join(" ", arcadeGrades)} | {string.Join(" ", touchGrades)} | {string.Join(" ", mobileGrades)} | {worse}");
+                Assert.That(touchGrades[4], Is.LessThanOrEqualTo(arcadeGrades[4]), group.Key);
                 Assert.That(mobileGrades[4], Is.LessThanOrEqualTo(arcadeGrades[4]), group.Key);
                 if (everyNote)
                 {
@@ -254,7 +264,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                     }
                 }
             }
-            TestContext.WriteLine("play | pattern | arcade C P Gr Gd M | mobile C P Gr Gd M | worse\n" + table);
+            TestContext.WriteLine("play | pattern | arcade C P Gr Gd M | touchscreen C P Gr Gd M | mobile C P Gr Gd M | worse\n" + table);
         }
     }
 }

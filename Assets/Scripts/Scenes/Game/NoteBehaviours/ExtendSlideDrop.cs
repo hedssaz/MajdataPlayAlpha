@@ -306,6 +306,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         {
             // 这个消息会遮蔽 NoteDrop.OnDestroy，所以在这里保留它的行为
             Active = false;
+            DisposeArcadeProgress();
             if (Table is not null)
             {
                 Table.Dispose();

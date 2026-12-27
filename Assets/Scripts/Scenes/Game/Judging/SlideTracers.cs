@@ -71,6 +71,19 @@ namespace MajdataPlay.Scenes.Game.Judging
             return isPressed;
         }
 
+        /// <summary>Checks whether a finger that traces the slide is still on the screen.</summary>
+        public bool HasFinger(IReadOnlyList<SlideFinger> fingers)
+        {
+            foreach (var tracer in _tracers)
+            {
+                if (Find(fingers, tracer.Id) is not null)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         int IndexOf(int id)
         {
             for (var i = 0; i < _tracers.Count; i++)

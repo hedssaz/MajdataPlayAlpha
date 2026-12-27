@@ -267,6 +267,10 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                     await ScoreManager.SaveScore(CreateResult(song, 1900, 99, ComboState.None, 5, PlayAssists.MobileJudge), ChartLevel.Master);
                     await ScoreManager.SaveScore(CreateResult(song, 1950, 100, ComboState.None, 5, PlayAssists.CustomJudge | PlayAssists.Paused), ChartLevel.Master);
 
+                    await ScoreManager.SaveScore(CreateResult(song, 1800, 95, ComboState.None, 5, PlayAssists.TouchScreenJudge), ChartLevel.Master);
+
+                    judge.JudgeProfile = JudgeProfileOption.TouchScreen;
+                    Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Acc.DX, Is.EqualTo(95));
                     judge.JudgeProfile = JudgeProfileOption.Arcade;
                     Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Acc.DX, Is.EqualTo(90));
                     judge.JudgeProfile = JudgeProfileOption.Mobile;

@@ -3,9 +3,9 @@ namespace MajdataPlay.Settings.OptionEnumerators
 {
     /// <summary>
     /// Copies the values of a profile into the custom items. <see cref="JudgeProfileOption.Custom"/> is only shown while the
-    /// items differ from both profiles; it cannot be selected.
+    /// items differ from all profiles; it cannot be selected.
     /// </summary>
-    public sealed class JudgeValuesEnumerator : DefaultEnumEnumerator, IOptionEnumerator
+    public sealed class JudgeValuesEnumerator : JudgeProfileEnumerator, IOptionEnumerator
     {
         public override bool MoveNext()
         {

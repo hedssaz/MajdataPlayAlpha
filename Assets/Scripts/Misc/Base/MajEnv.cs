@@ -565,7 +565,7 @@ namespace MajdataPlay
             if (userFile is null)
             {
                 // Only new installations. Players who already have scores keep the judgement that made them.
-                UserSettings.Judge.JudgeProfile = JudgeProfileOption.Mobile;
+                UserSettings.Judge.JudgeProfile = JudgeProfileOption.TouchScreen;
             }
 #endif
             // Before system-settings.json exists, its settings can only come from an older settings.json.
