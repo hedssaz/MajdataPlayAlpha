@@ -528,8 +528,17 @@ namespace HidSharp.Platform.MacOS
         [DllImport(libc, SetLastError = true, EntryPoint = "ioctl")]
         public static extern int ioctl(int filedes, UIntPtr request);
 
+        // ioctl is variadic. On Apple arm64, variadic arguments go on the stack, so x2-x7 must be filled first.
+        public static int ioctl(int filedes, UIntPtr request, ref uint value) =>
+            RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                ? ioctl_arm64(filedes, request, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, ref value)
+                : ioctl_x64(filedes, request, ref value);
+
         [DllImport(libc, SetLastError = true, EntryPoint = "ioctl")]
-        public static extern int ioctl(int filedes, UIntPtr request, out uint value);
+        static extern int ioctl_x64(int filedes, UIntPtr request, ref uint value);
+
+        [DllImport(libc, SetLastError = true, EntryPoint = "ioctl")]
+        static extern int ioctl_arm64(int filedes, UIntPtr request, IntPtr x2, IntPtr x3, IntPtr x4, IntPtr x5, IntPtr x6, IntPtr x7, ref uint value);
 
         [DllImport(libc, SetLastError = true, EntryPoint = "close")]
         public static extern int close(int filedes); // < 0 if failed
