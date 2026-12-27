@@ -346,6 +346,19 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     return;
                 }
 
+                if (GamePause.IsReplaying && State is > NoteStatus.Inited and < NoteStatus.End)
+                {
+                    // The time went back, so the note may be before the ring again.
+                    State = NoteStatus.Scaling;
+                    destScale = MathF.Max(destScale, 0f);
+                    _exRenderer.size = new Vector2(1.22f, 1.42f);
+                    _thisRenderer.size = new Vector2(1.22f, 1.42f);
+                    _tapLineTransform.localScale = new Vector3(0.2552f, 0.2552f, 1f);
+                    NoteHelper.Sorting.SetPosition(Transform, _innerPos);
+                    SetTapLineActive(false);
+                    SetEndPointActive(false);
+                }
+
                 switch (State)
                 {
                     case NoteStatus.Inited:

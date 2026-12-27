@@ -376,6 +376,14 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     if (State == NoteStatus.Scaling) SetFansPosition(.4f);
                     SetBorderActive(false);
                 }
+                if (GamePause.IsReplaying && State is > NoteStatus.Inited and < NoteStatus.End)
+                {
+                    // The time went back, so the note may be about to appear again.
+                    State = NoteStatus.Scaling;
+                    SetFansPosition(TouchFanStartDistance);
+                    SetPointActive(-timing < wholeDuration);
+                    SetBorderActive(false);
+                }
 
                 switch (State)
                 {

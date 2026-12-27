@@ -885,6 +885,22 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 starRenderers[i] = null;
             }
         }
+        /// <summary>Shows the track as it was at this time where the song is played again after a pause.</summary>
+        protected void ReplaySlideBars()
+        {
+            if (IsSlideNoTrack || !IsInited || IsEnded)
+            {
+                return;
+            }
+            var isVisible = ThisFrameSec >= FadeInTiming ||
+                            NoteTimeline.SlideFade(ThisFrameSec, Timing, AlphaStateEach, IsBreak, IsMine).HasValue;
+            for (var i = LastHiddenSlideBarIndex; i < SlideBarRenderers.Count; i++)
+            {
+                SlideBarRenderers[i].enabled = isVisible;
+            }
+            SlideBarFadeInFlag = 0;
+            SlideBarFadeIn();
+        }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         protected void SlideBarFadeIn()
         {
