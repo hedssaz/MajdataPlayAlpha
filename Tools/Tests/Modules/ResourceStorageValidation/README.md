@@ -39,7 +39,8 @@ commitment, and immediate retry from leftover staging; literal URI delimiters,
 percent sequences, spaces, and Unicode in packaged paths; existing player-managed trees; incomplete
 extraction retry; official hash-gated updates; preserved customizations,
 deletions, and new player-owned files; missing unmanaged resources; packaged
-hash rejection; pending move markers; atomic file replacement; temporary
+hash rejection; pending move markers; every bundled skin, including those an earlier
+version left in the extracted resources; atomic file replacement; temporary
 file cleanup when destination commitment fails; and managed moves whose chart and
 skin roots live on a content provider: the tree crosses backends with its file
 timestamps, an existing provider tree is preserved, and an interrupted transfer

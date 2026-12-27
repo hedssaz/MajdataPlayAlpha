@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.IO.Storage;
 using MajdataPlay.Utils;
@@ -7,10 +8,10 @@ using MajdataPlay.Utils;
 #nullable enable
 namespace MajdataPlay.ResourceUpdate
 {
-    /// <summary>Moves the bundled charts and skin out of the extracted mobile resources into the player-managed roots.</summary>
+    /// <summary>Moves the bundled charts and skins out of the extracted mobile resources into the player-managed roots.</summary>
     /// <remarks>
-    /// An extraction commit leaves a marker file in the extracted resources. The marker stays until both bundled
-    /// directories have left the extracted resources, so an interrupted move is resumed on the next start.
+    /// An extraction commit leaves a marker file in the extracted resources. The marker stays until the bundled
+    /// charts and skins have left the extracted resources, so an interrupted move is resumed on the next start.
     /// </remarks>
     internal static class MobileManagedAssetMover
     {
@@ -20,8 +21,8 @@ namespace MajdataPlay.ResourceUpdate
         /// <summary>The bundled chart collection relative to the extracted streaming assets.</summary>
         public const string BundledChartsRelativePath = "MaiCharts/Original";
 
-        /// <summary>The bundled default skin relative to the extracted streaming assets.</summary>
-        public const string BundledSkinRelativePath = "Skins/default";
+        /// <summary>The directory of the bundled skins relative to the extracted streaming assets.</summary>
+        public const string BundledSkinsRelativePath = "Skins";
 
         /// <summary>Records in a staged extraction that its bundled directories still have to be moved.</summary>
         /// <param name="stagingDirectory">The staged extraction directory, before it is committed.</param>
@@ -32,23 +33,25 @@ namespace MajdataPlay.ResourceUpdate
             stagingDirectory.CreateFile(PendingMovesMarkerName);
         }
 
-        /// <summary>Moves both bundled directories and removes the pending marker once they are gone.</summary>
+        /// <summary>Moves the bundled charts and skins and removes the pending marker once they are gone.</summary>
         /// <returns>Whether an existing player-managed chart or skin directory was preserved instead of replaced.</returns>
         /// <exception cref="UnauthorizedAccessException">The extracted resources cannot be queried.</exception>
         /// <exception cref="IOException">The extracted resources cannot be queried.</exception>
         public static bool MoveBundledAssets()
         {
             var preserved = MoveCharts();
-            preserved |= MoveSkin();
+            preserved |= MoveSkins();
             ClearPendingMovesMarkerIfCompleted();
             return preserved;
         }
 
-        /// <summary>Resumes pending chart and skin moves recorded by an earlier extraction commit.</summary>
+        /// <summary>Resumes pending moves recorded by an earlier extraction commit and moves skins that are still extracted.</summary>
+        /// <remarks>Earlier versions removed the marker after moving only the default skin, so skins are moved without it too.</remarks>
         /// <exception cref="UnauthorizedAccessException">The marker or extracted sources cannot be queried.</exception>
         /// <exception cref="IOException">The marker or extracted sources cannot be queried.</exception>
         public static void ResumePendingMoves()
         {
+            MoveSkins();
             var assetsDirectory = MajEnv.AssetsDirectory;
             if (assetsDirectory.FindFile(PendingMovesMarkerName) is null)
             {
@@ -58,11 +61,6 @@ namespace MajdataPlay.ResourceUpdate
             if (assetsDirectory.FindDirectoryAt(BundledChartsRelativePath) is not null)
             {
                 MoveCharts();
-            }
-
-            if (assetsDirectory.FindDirectoryAt(BundledSkinRelativePath) is not null)
-            {
-                MoveSkin();
             }
 
             ClearPendingMovesMarkerIfCompleted();
@@ -75,11 +73,28 @@ namespace MajdataPlay.ResourceUpdate
             return MoveExtractedDirectory(BundledChartsRelativePath, MajEnv.ChartDirectory, "Original");
         }
 
-        /// <summary>Moves the bundled skin from extraction into the player-managed skin root.</summary>
+        /// <summary>Moves every bundled skin from extraction into the player-managed skin root.</summary>
         /// <returns>Whether an existing player-managed destination was preserved.</returns>
-        private static bool MoveSkin()
+        /// <exception cref="UnauthorizedAccessException">The extracted skins cannot be queried.</exception>
+        /// <exception cref="IOException">The extracted skins cannot be queried.</exception>
+        private static bool MoveSkins()
         {
-            return MoveExtractedDirectory(BundledSkinRelativePath, MajEnv.SkinDirectory, "default");
+            var preserved = false;
+            foreach (var name in GetExtractedSkinNames())
+            {
+                preserved |= MoveExtractedDirectory($"{BundledSkinsRelativePath}/{name}", MajEnv.SkinDirectory, name);
+            }
+            return preserved;
+        }
+
+        /// <summary>Gets the names of the skins that are still in the extracted resources.</summary>
+        /// <returns>The directory names, listed before any of them is moved.</returns>
+        /// <exception cref="UnauthorizedAccessException">The extracted skins cannot be queried.</exception>
+        /// <exception cref="IOException">The extracted skins cannot be queried.</exception>
+        private static string[] GetExtractedSkinNames()
+        {
+            return MajEnv.AssetsDirectory.FindDirectoryAt(BundledSkinsRelativePath)?
+                         .EnumerateEntries().Where(entry => entry.IsDirectory).Select(entry => entry.Name).ToArray() ?? Array.Empty<string>();
         }
 
         /// <summary>Moves one extracted managed directory without replacing an existing player-owned destination.</summary>
@@ -126,14 +141,14 @@ namespace MajdataPlay.ResourceUpdate
             }
         }
 
-        /// <summary>Removes the pending marker after both extracted managed source directories are gone.</summary>
+        /// <summary>Removes the pending marker after the extracted charts and skins are gone.</summary>
         /// <exception cref="UnauthorizedAccessException">An extracted source cannot be queried.</exception>
         /// <exception cref="IOException">An extracted source cannot be queried.</exception>
         private static void ClearPendingMovesMarkerIfCompleted()
         {
             var assetsDirectory = MajEnv.AssetsDirectory;
             if (assetsDirectory.FindDirectoryAt(BundledChartsRelativePath) is not null ||
-                assetsDirectory.FindDirectoryAt(BundledSkinRelativePath) is not null)
+                GetExtractedSkinNames().Length != 0)
             {
                 return;
             }

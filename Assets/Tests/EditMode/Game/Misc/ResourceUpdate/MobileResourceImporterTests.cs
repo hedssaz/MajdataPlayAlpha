@@ -50,6 +50,8 @@ namespace MajdataPlay.Tests.Game.Misc.ResourceUpdate
                 Assert.That(MajEnv.AssetsDirectory.Exists, Is.True);
                 Assert.That(MajEnv.ChartDirectory.FindDirectory("Original"), Is.Not.Null);
                 Assert.That(MajEnv.SkinDirectory.FindDirectory("default"), Is.Not.Null);
+                var skins = hashes.Keys.Where(path => path.StartsWith("Skins/")).Select(path => path.Split('/')[1]).Distinct();
+                Assert.That(MajEnv.SkinDirectory.EnumerateEntries().Select(entry => entry.Name), Is.EquivalentTo(skins));
                 Assert.That(MajEnv.AssetsDirectory.FindDirectoryAt(MobileManagedAssetMover.BundledChartsRelativePath), Is.Null);
                 Assert.That(MajEnv.AssetsDirectory.FindFile(MobileManagedAssetMover.PendingMovesMarkerName), Is.Null);
                 var extraction = reports.Where(report => report.Total == hashes.Count).ToArray();

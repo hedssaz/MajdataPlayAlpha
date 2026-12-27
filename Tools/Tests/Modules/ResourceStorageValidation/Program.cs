@@ -43,6 +43,9 @@ namespace ResourceStorageValidation
                 ("Mobile update respects official hashes and player choices", MobileUpdatePreservesPlayerChoices),
                 ("Mobile rejects packaged hash mismatch", MobileRejectsPackagedHashMismatch),
                 ("Mobile resumes pending managed moves", MobileResumesPendingMoves),
+                ("Mobile initial extraction moves every bundled skin", MobileMovesEverySkin),
+                ("Mobile moves skins that an earlier version left behind", MobileMovesLeftoverSkins),
+                ("Mobile keeps the pending marker until every skin has moved", MobileKeepsMarkerUntilEverySkinMoved),
                 ("Mobile atomic commitment failure cleans temporary file", MobileCleansFailedAtomicWrite),
                 ("Mobile moves managed assets into a provider-backed root", MobileMovesManagedAssetsAcrossBackends),
                 ("Mobile preserves existing provider-backed managed assets", MobilePreservesExistingProviderManagedAssets),
@@ -497,6 +500,75 @@ namespace ResourceStorageValidation
             fixture.AssertText("MaiCharts/Original/maidata.txt", "player customization");
             fixture.AssertText("Skins/default/skin.json", "staged official skin");
             fixture.AssertMissing("Assets/MaiCharts/Original");
+            fixture.AssertMissing("Assets/.pending-managed-asset-moves");
+            AssertNoErrors();
+        }
+
+        /// <summary>Checks a new installation offers all bundled skins and keeps no extracted duplicate.</summary>
+        private static void MobileMovesEverySkin()
+        {
+            using var fixture = new Fixture();
+            fixture.Package("MaiCharts/Original/maidata.txt", "official chart");
+            fixture.Package("Skins/default/skin.json", "official default");
+            fixture.Package("Skins/Deluxe/skin.json", "official deluxe");
+            fixture.Package("Skins/Deluxe-C/note/tap.png", "official deluxe tap");
+            InitializeMobile();
+            fixture.AssertText("Skins/default/skin.json", "official default");
+            fixture.AssertText("Skins/Deluxe/skin.json", "official deluxe");
+            fixture.AssertText("Skins/Deluxe-C/note/tap.png", "official deluxe tap");
+            fixture.AssertMissing("Assets/Skins/default");
+            fixture.AssertMissing("Assets/Skins/Deluxe");
+            fixture.AssertMissing("Assets/Skins/Deluxe-C");
+            fixture.AssertMissing("Assets/.pending-managed-asset-moves");
+            AssertNoErrors();
+        }
+
+        /// <summary>Checks an installation without a marker receives its remaining skins once, without replacing or restoring the player's.</summary>
+        private static void MobileMovesLeftoverSkins()
+        {
+            using var fixture = new Fixture();
+            fixture.Write("Assets/Config/options.txt", "official options");
+            fixture.Write("Assets/Skins/Deluxe/skin.json", "official deluxe");
+            fixture.Write("Assets/Skins/Deluxe-C/skin.json", "official deluxe c");
+            fixture.Write("Skins/default/skin.json", "player default");
+            fixture.Write("Skins/Deluxe-C/skin.json", "player deluxe c");
+            InitializeMobile();
+            fixture.AssertText("Skins/Deluxe/skin.json", "official deluxe");
+            fixture.AssertText("Skins/Deluxe-C/skin.json", "player deluxe c");
+            fixture.AssertText("Skins/default/skin.json", "player default");
+            fixture.AssertMissing("Assets/Skins/Deluxe");
+            fixture.AssertMissing("Assets/Skins/Deluxe-C");
+            AssertNoErrors();
+
+            Directory.Delete(fixture.PathFor("Skins/Deluxe"), recursive: true);
+            InitializeMobile();
+            fixture.AssertMissing("Skins/Deluxe");
+            AssertNoErrors();
+        }
+
+        /// <summary>Checks a failed transfer of the skins keeps the marker, and the next start completes only what is left.</summary>
+        private static void MobileKeepsMarkerUntilEverySkinMoved()
+        {
+            using var fixture = new Fixture();
+            var provider = fixture.UseProviderManagedRoots();
+            fixture.Write("Assets/.pending-managed-asset-moves", string.Empty);
+            fixture.Write("Assets/Skins/Deluxe/skin.json", "official deluxe");
+            fixture.Write("Assets/Skins/default/skin.json", "official default");
+            MajEnv.SkinDirectory.CreateDirectory("default").CreateFile("skin.json").WriteAllText("player default");
+            provider.NewFileWriteFailureAfterBytes = 0;
+            InitializeMobile();
+            Assert(MajDebug.Errors.Count == 1 && MajDebug.Errors.First().Contains("Move failed", StringComparison.Ordinal),
+                "Only the skin that had to be transferred may be reported as failed.");
+            MajDebug.Errors.Clear();
+            fixture.AssertMissing("Assets/Skins/default");
+            fixture.AssertText("Assets/Skins/Deluxe/skin.json", "official deluxe");
+            Assert(File.Exists(fixture.PathFor("Assets/.pending-managed-asset-moves")),
+                "The pending marker must survive while a skin is left in the extracted resources.");
+            provider.NewFileWriteFailureAfterBytes = null;
+            InitializeMobile();
+            AssertProviderText(MajEnv.SkinDirectory, "Deluxe/skin.json", "official deluxe");
+            AssertProviderText(MajEnv.SkinDirectory, "default/skin.json", "player default");
+            fixture.AssertMissing("Assets/Skins/Deluxe");
             fixture.AssertMissing("Assets/.pending-managed-asset-moves");
             AssertNoErrors();
         }
