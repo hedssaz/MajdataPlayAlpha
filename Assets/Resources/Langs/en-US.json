@@ -73,6 +73,7 @@
     "MAJTEXT_IMPORT_DONE": "Charts imported: {0}",
     "MAJTEXT_IMPORT_FAILED": "{0}: could not be read",
     "MAJTEXT_IMPORT_NO_CHART": "{0}: no chart found. A chart folder needs maidata.txt and track.mp3",
+    "MAJTEXT_LIST_TOUCH_HINT": "Touch the secondary screen to search and sort songs, long press it to refresh the song list. Touch the song cover for random selection. Long press Button 4 to start practice mode. Long press Button 5 to logout.",
     "MAJTEXT_NEW_VERSION_AVAILABLE": "New version available",
     "MAJTEXT_ERR_EMPTY_CHART": "No chart for this difficulty",
     "MAJTEXT_ERR_INVALID_SYNTAX": "Invalid syntax",

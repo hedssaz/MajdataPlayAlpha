@@ -21,9 +21,9 @@ namespace MajdataPlay
             // Song list
             new("UserInfo", 0f, 485f, 0.8f),
             new("OnlineScoreRankDisplayer", 0f, 290f, 0.97f),
-            new("MajRadar", 0f, -10f, 1.8f),
-            new("ChartVisualDisplayer", 0f, -245f, 1f, 450f, 150f),
-            new("HINT", 0f, -345f, 1.2f),
+            new("MajRadar", 0f, -5f, 2.3f),
+            new("ChartVisualDisplayer", 0f, -315f, 1f, 450f, 200f),
+            new("HINT", 0f, -450f, 1.2f),
             // Game
             // Its wide picture is hidden; the same one of Canvas_Background is behind it.
             new("Static", 0f, 0f, 1f, 1f, 1f),
@@ -36,9 +36,9 @@ namespace MajdataPlay
             new("Dynamic/XXLB Container", 0f, -270f, 1f),
             new("Dynamic/Time", 0f, -366.2f, 0.42f),
             // Result
-            new("NoteResult", 0f, 215f, 0.53f, childScale: 1.4f),
-            new("FastLate", 0f, -10f, 1.7f),
-            new("NoteDiffGraph", 0f, -170f, 0.59f)
+            new("NoteResult", 0f, 325f, 0.53f, stretch: 1.4f, childScale: 1.7f),
+            new("FastLate", 0f, 25f, 1.8f),
+            new("NoteDiffGraph", 0f, -200f, 0.59f)
         };
 
         /// <summary>
@@ -72,20 +72,20 @@ namespace MajdataPlay
                     transform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, part.Size.x);
                     transform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, part.Size.y);
                 }
-                transform.localScale = new Vector3(part.Scale, part.Scale, 1f);
+                transform.localScale = new Vector3(part.Scale, part.Scale * part.Stretch, 1f);
                 if (part.IsUpright)
                 {
                     transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
                 }
                 transform.localPosition = new Vector3(part.Position.x, part.Position.y, transform.localPosition.z);
-                if (part.ChildScale == 1f)
+                if (part.ChildScale == 1f && part.Stretch == 1f)
                 {
                     continue;
                 }
                 foreach (RectTransform child in transform)
                 {
                     _originals.Add((child, child.anchoredPosition, child.sizeDelta, child.localScale));
-                    child.localScale *= part.ChildScale;
+                    child.localScale = Vector3.Scale(child.localScale, new Vector3(part.ChildScale, part.ChildScale / part.Stretch, 1f));
                 }
             }
         }
@@ -142,9 +142,14 @@ namespace MajdataPlay
             public readonly bool IsUpright;
 
             /// <summary>
-            /// The additional scale of its children, which keeps the numbers of a small table readable.
+            /// The additional scale of its children, which are not stretched.
             /// </summary>
             public readonly float ChildScale;
+
+            /// <summary>
+            /// How much higher its picture is drawn, which uses the height of the column.
+            /// </summary>
+            public readonly float Stretch;
 
             /// <summary>
             /// Initializes a new instance of the <see cref="Part"/> struct.
@@ -157,8 +162,9 @@ namespace MajdataPlay
             /// <param name="height">Its height before scaling, or zero to keep the size.</param>
             /// <param name="isUpright">Whether it is turned by 90 degrees.</param>
             /// <param name="childScale">The additional scale of its children.</param>
+            /// <param name="stretch">How much higher its picture is drawn.</param>
             public Part(string path, float x, float y, float scale, float width = 0f, float height = 0f,
-                        bool isUpright = false, float childScale = 1f)
+                        bool isUpright = false, float childScale = 1f, float stretch = 1f)
             {
                 Path = path;
                 Position = new Vector2(x, y);
@@ -166,6 +172,7 @@ namespace MajdataPlay
                 Size = new Vector2(width, height);
                 IsUpright = isUpright;
                 ChildScale = childScale;
+                Stretch = stretch;
             }
         }
     }
