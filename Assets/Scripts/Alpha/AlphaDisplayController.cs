@@ -131,10 +131,11 @@ namespace MajdataPlay.Alpha
                 {
                     // ViewAlpha writes normalized subtitle positions into a screen-pixel canvas.
                     rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0, 1);
-                    rt.anchoredPosition = new Vector2(text.x * Screen.width, -text.y * Screen.height);
-                    rt.sizeDelta = centered ? new Vector2(Screen.width, Screen.height) :
-                        new Vector2(Math.Max(size * 2, Screen.width * (1 - text.x)),
-                                    Math.Max(size * 2, Screen.height * (1 - text.y)));
+                    var area = FileCaptionArea();
+                    rt.anchoredPosition = new Vector2(area.xMin + text.x * area.width, area.yMax - Screen.height - text.y * area.height);
+                    rt.sizeDelta = centered ? area.size :
+                        new Vector2(Math.Max(size * 2, area.width * (1 - text.x)),
+                                    Math.Max(size * 2, area.height * (1 - text.y)));
                 }
                 else
                 {
@@ -211,6 +212,16 @@ namespace MajdataPlay.Alpha
             }
             _defaultCaptionFonts.Add(content, font);
             return font;
+        }
+
+        // The cabinet layout fills the screen. In the others the circle takes its place.
+        static Rect FileCaptionArea()
+        {
+            var layout = Majdata<ScreenPosCanvasLayoutProvider>.Instance;
+            var camera = Camera.main;
+            if (!layout || layout.Layout.Arrangement == ScreenArrangement.Cabinet || !camera) return new Rect(0, 0, Screen.width, Screen.height);
+            var field = AlphaScreenRenderFeature.FieldRect(camera);
+            return Rect.MinMaxRect(field.x * Screen.width, field.y * Screen.height, field.z * Screen.width, field.w * Screen.height);
         }
 
         RectTransform FileCaptionCanvas()
