@@ -382,10 +382,14 @@ namespace MajdataPlay.Scenes.Result
             }
             WaitForTaskAsync(destroyCancellationToken).Forget();
         }
-        /// <summary>Shows what made the play easier, and that its score is not uploaded.</summary>
+        /// <summary>Names what keeps the score of the play apart from the normal one.</summary>
         /// <param name="scores">The scores of the song. When others exist, the normal one is named as the one compared with.</param>
         private void ShowAssists(PlayAssists assists, in ProfileScores scores)
         {
+            if (assists.IsNormalScore())
+            {
+                assists &= PlayAssists.Paused;
+            }
             if (assists == PlayAssists.None)
             {
                 if (scores.IsMainNamed || scores.Others.Count > 0)
@@ -394,14 +398,10 @@ namespace MajdataPlay.Scenes.Result
                 }
                 return;
             }
-            if ((assists & PlayAssists.CustomJudge) != 0)
-            {
-                assists &= ~PlayAssists.TouchScreenJudge;
-            }
             var names = Enum.GetValues(typeof(PlayAssists)).Cast<PlayAssists>()
                             .Where(x => x != PlayAssists.None && (assists & x) != 0)
                             .Select(x => $"MAJTEXT_ASSIST_{x}".i18n());
-            accHistory.text = $"{string.Join(" · ", names)} ({"MAJTEXT_ASSIST_NOT_UPLOADED".i18n()})   {accHistory.text}";
+            accHistory.text = $"{string.Join(" · ", names)}   {accHistory.text}";
         }
         private void PlayResultAnimation(double targetAchievement, bool isClassic)
         {

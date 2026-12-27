@@ -68,7 +68,8 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ResultScene
         /// <param name="dx">The DX achievement.</param>
         /// <param name="detail">The judge detail.</param>
         /// <param name="diffs">The note judge differences in milliseconds.</param>
-        private void InstallGame(GameMode mode, double dx, JudgeDetail detail, float[] diffs)
+        /// <param name="assists">What made the game easier.</param>
+        private void InstallGame(GameMode mode, double dx, JudgeDetail detail, float[] diffs, PlayAssists assists = PlayAssists.None)
         {
             var info = new GameInfo(mode, new ISongDetail[] { _song }, new[] { ChartLevel.Master });
             info.RecordResult(new GameResult
@@ -82,6 +83,7 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ResultScene
                 DXScore = 900,
                 TotalDXScore = 1000,
                 NoteJudgeDiffs = diffs,
+                Assists = assists,
             });
             Majdata<GameInfo>.Free();
             Majdata<GameInfo>.Instance = info;
@@ -263,6 +265,34 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ResultScene
                 Assert.That(manager.rank.text, Is.EqualTo(rank), $"DX {dx}");
                 Assert.That(manager.omg.text, Is.EqualTo(omg), $"DX {dx}");
                 Assert.That(manager.avgJudgeTime.text, Is.EqualTo("0.000s"), $"DX {dx}");
+                UnityEngine.Object.DestroyImmediate(manager.gameObject);
+            }
+        }
+
+        /// <summary>Checks that only plays whose scores are kept apart are named, and that the upload is not mentioned.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator Start_NamesOnlyScoresThatAreKeptApart()
+        {
+            var cases = new (PlayAssists Assists, string[] Names)[]
+            {
+                (PlayAssists.TouchScreenJudge, Array.Empty<string>()),
+                (PlayAssists.TouchScreenJudge | PlayAssists.CustomJudge, Array.Empty<string>()),
+                (PlayAssists.TouchScreenJudge | PlayAssists.Paused, new[] { "Paused" }),
+                (PlayAssists.MobileJudge, new[] { "MobileJudge" }),
+                (PlayAssists.CustomJudge | PlayAssists.Paused, new[] { "Paused", "CustomJudge" })
+            };
+            foreach (var (assists, names) in cases)
+            {
+                InstallGame(GameMode.Normal, 98, JudgeRecords.Detail(tap: JudgeRecords.Info((JudgeGrade.Miss, 1))), Array.Empty<float>(), assists);
+                var manager = CreateScreen();
+                Activate(manager);
+                yield return null;
+                CompleteAnimations(manager);
+                var text = manager.accHistory.text;
+                var label = string.Join(" · ", System.Linq.Enumerable.Select(names, x => $"MAJTEXT_ASSIST_{x}".i18n()));
+                Assert.That(text, names.Length > 0 ? Does.StartWith(label + "   ") : Does.Not.Contain("ASSIST").And.Not.Contain("("), assists.ToString());
+                Assert.That(text, Does.Not.Contain("(").And.Not.Contain("NOT_UPLOADED"));
                 UnityEngine.Object.DestroyImmediate(manager.gameObject);
             }
         }
