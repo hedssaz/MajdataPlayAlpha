@@ -46,6 +46,9 @@ namespace MajdataPlay.Settings
         public float SlideCircles { get; set; } = SettingDefaults.Judge.SlideCircles;
 
         [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public bool SlideAnyFinger { get; set; } = SettingDefaults.Judge.SlideAnyFinger;
+
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
         public bool KeysByDirection { get; set; } = SettingDefaults.Judge.KeysByDirection;
 
         [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]

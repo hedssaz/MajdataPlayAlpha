@@ -372,7 +372,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 : (SLIDE_JUDGE_SEG_BASE_3RD_PERFECT_MSEC + MathF.Min(LastWaitTimeSec * 250, SLIDE_JUDGE_MAXIMUM_ALLOWED_EXT_LENGTH_MSEC)) * 0.333333f;
             var worst = IsClassic ? SLIDE_JUDGE_CLASSIC_LATE_SEG_3RD_GREAT_MSEC : SLIDE_JUDGE_SEG_3RD_GREAT_MSEC;
             var end = SlideEnd.Decide(reached, ThisFrameSec, progress.Remaining == 0,
-                Tracers.HasFinger(NoteManager.SlideFingers),
+                Rules.SlideAnyFinger || Tracers.HasFinger(NoteManager.SlideFingers),
                 JudgeTimingWithOffset + USERSETTING_TOUCHPANEL_OFFSET_SEC, best / 1000, worst / 1000);
             seconds = end ?? seconds;
             return end is not null;
@@ -409,7 +409,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 _tracers = slide.Rules.SlideCircles > 0 && !slide.IsMine ? slide.Tracers : null;
                 _isStarMoving = slide.ThisFrameSec >= slide.StarStartTiming;
                 // After a pause the fingers are new, so they could not trace the slide yet.
-                _isAnyFingerUsed = _tracers is not null && slide._replay is not null && slide.ThisFrameSec >= slide.Timing;
+                _isAnyFingerUsed = _tracers is not null && (slide.Rules.SlideAnyFinger || slide._replay is not null) && slide.ThisFrameSec >= slide.Timing;
                 _tracers?.BeginFrame(slide.NoteManager.SlideFingers);
             }
 

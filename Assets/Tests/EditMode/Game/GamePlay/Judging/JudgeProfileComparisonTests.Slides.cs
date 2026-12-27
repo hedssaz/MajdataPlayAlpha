@@ -42,12 +42,14 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             public SlideTracers Tracers;
             public bool IsStarMoving;
             public bool HasLargeAreas;
+            public bool IsAnyFingerUsed;
 
             public bool IsPressed(SensorArea area, out bool isArcadePressed)
             {
                 var bit = NoteZone.Bit(NoteZone.FromTouch(area));
                 isArcadePressed = Fingers.Any(x => (x.Direct & bit) != 0);
-                return (HasLargeAreas && Tracers.Check(Fingers, NoteZone.FromTouch(area), IsStarMoving)) || isArcadePressed;
+                return (HasLargeAreas && Tracers.Check(Fingers, NoteZone.FromTouch(area), IsStarMoving)) || isArcadePressed ||
+                    (IsAnyFingerUsed && SlideTracers.IsPressed(Fingers, NoteZone.FromTouch(area)));
             }
         }
 
@@ -118,7 +120,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                 var input = new SlideInput
                 {
                     Fingers = rules.SlideCircles > 0 ? presses.SlideFingers.ToList() : direct, Tracers = tracers,
-                    IsStarMoving = now >= StarStart, HasLargeAreas = rules.SlideCircles > 0
+                    IsStarMoving = now >= StarStart, HasLargeAreas = rules.SlideCircles > 0,
+                    IsAnyFingerUsed = rules.SlideAnyFinger && now >= Begin
                 };
                 var arcadeInput = new SlideInput { Fingers = input.Fingers, Tracers = tracers };
                 arcade?.Advance(ref arcadeInput);
@@ -222,14 +225,16 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         }
 
         [Test]
-        public void Slides_AreNotAdvancedMoreByOtherNotesThanInTheArcadeProfile()
+        public void Slides_AreNotAdvancedMoreByOtherNotesInTheTouchScreenProfileThanInTheArcade()
         {
-            var table = new StringBuilder("stray fingers | areas passed: arcade, mobile\n");
+            var table = new StringBuilder("ACCIDENTS stray fingers | areas passed of all, slides done: arcade | touchscreen | mobile | AstroDX model\n");
             var shapes = LoadShapes();
             foreach (var stray in Strays)
             {
                 var random = new Random(5);
-                var passed = (Arcade: 0, Mobile: 0);
+                var passed = new int[4];
+                var done = new int[4];
+                var count = (Areas: 0, Slides: 0);
                 foreach (var (name, paths) in shapes)
                 {
                     for (var round = 0; round < 3; round++)
@@ -240,13 +245,19 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                         var arcade = PlaySlide(name, fingers, JudgeProfiles.Arcade, StarStart + seconds);
                         var mobile = PlaySlide(name, fingers, JudgeProfiles.Mobile, StarStart + seconds);
                         var touch = PlaySlide(name, fingers, JudgeProfiles.TouchScreen, StarStart + seconds, StarStart + seconds * .85f);
-                        Assert.That(mobile, Is.EqualTo(arcade), $"{stray} {name}");
+                        Assert.That(mobile.Passed, Is.GreaterThanOrEqualTo(arcade.Passed), $"{stray} {name}");
                         Assert.That(touch, Is.EqualTo(arcade), $"{stray} {name}");
-                        passed.Arcade += arcade.Passed;
-                        passed.Mobile += mobile.Passed;
+                        var astro = PlayAstroSlide(name, fingers, StarStart + seconds, out var areas);
+                        foreach (var (i, result) in new[] { arcade, touch, mobile, astro }.Select((x, i) => (i, x)))
+                        {
+                            passed[i] += result.Passed;
+                            done[i] += result.Seconds is null ? 0 : 1;
+                        }
+                        count = (count.Areas + areas, count.Slides + 1);
                     }
                 }
-                table.AppendLine($"{stray} | {passed.Arcade} | {passed.Mobile}");
+                table.AppendLine($"{stray} ({count.Areas} areas, {count.Slides} slides) | " +
+                    string.Join(" | ", passed.Select((x, i) => $"{100f * x / count.Areas:F1}%, {done[i]}")));
             }
             TestContext.WriteLine(table);
         }
@@ -264,6 +275,174 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             // A finger that rests on a hold is never quite still.
             return new Finger(begin, begin + (isHold ? .7f : .08f),
                 now => center + new Vector2(Mathf.Sin(now * 9), Mathf.Cos(now * 7)) * (isHold ? .04f : .02f));
+        }
+
+        /// <summary>Plays a slide by the rules of AstroDX 2.2.0 (judgement.md, sections 3 and 5), without its rule for folded edges.</summary>
+        static (float? Seconds, int Passed) PlayAstroSlide(string shape, List<Finger> fingers, float end, out int count)
+        {
+            using var table = shape == "wifi" ? null : SlideTables.FindTableByName(shape)!;
+            using var wifi = shape == "wifi" ? SlideTables.GetWifiTable(1) : null;
+            var paths = (wifi is null ? new[] { table!.JudgeQueue } : new[] { wifi.Left, wifi.Center, wifi.Right })
+                .Select(x => x.ToArray().Select(y => y.IncludedAreas.ToArray()).ToArray()).ToArray();
+            count = paths[0].Length;
+            var cleared = paths.Select(_ => -1).ToArray();
+            var before = new int[WideTouchAreas.SensorCount];
+            for (var now = Begin; now < end; now += Frame)
+            {
+                var pressed = new int[WideTouchAreas.SensorCount];
+                foreach (var finger in fingers.Where(x => x.Begin <= now && x.End >= now))
+                {
+                    var areas = WideTouchAreas.Sensors(finger.Path(now), 1);
+                    for (var i = 0; i < pressed.Length; i++)
+                    {
+                        pressed[i] += (areas & (1UL << i)) != 0 ? 1 : 0;
+                    }
+                }
+                for (var path = 0; path < paths.Length; path++)
+                {
+                    var areas = paths[path];
+                    var last = areas.Length - 1;
+                    var first = cleared[path] + 1;
+                    var budget = 1;
+                    for (var i = first; i <= last && budget >= 0; i++)
+                    {
+                        if (wifi is null && areas.Length <= 3 && i == 1)
+                        {
+                            budget = 0;
+                        }
+                        var isPressed = areas[i].Any(x => pressed[(int)x] > 0);
+                        if (isPressed)
+                        {
+                            cleared[path] = Mathf.Max(cleared[path], i == last ? i : i - 1);
+                            budget = 1;
+                        }
+                        if (i < last && areas[i].Any(x => pressed[(int)x] < before[(int)x]) && (wifi is null || (!isPressed && i == first)))
+                        {
+                            cleared[path] = Mathf.Max(cleared[path], i);
+                            budget = 2;
+                        }
+                        budget--;
+                    }
+                }
+                before = pressed;
+                if (paths.Select((x, i) => cleared[i] == x.Length - 1).All(x => x))
+                {
+                    return (now, count);
+                }
+            }
+            return (null, paths.Select((x, i) => cleared[i] + 1).Min());
+        }
+
+        static readonly string[] Techniques =
+        {
+            "one finger traces", "taps along the path", "two fingers take turns", "hand change in the middle",
+            "a palm rests on the middle", "sweeps in from beside", "one finger between two slides"
+        };
+
+        static Vector2 Rotate(Vector2 position, float degrees) => Quaternion.Euler(0, 0, degrees) * position;
+
+        /// <summary>Creates the fingers of a technique. A tap on the head always comes first.</summary>
+        /// <param name="aim">How far the fingers land beside the path, in ring radii.</param>
+        static List<Finger> CreateTechnique(string technique, Vector2[] path, float seconds, float aim, Random random)
+        {
+            Vector2 Miss()
+            {
+                var angle = (float)random.NextDouble() * 2 * Mathf.PI;
+                return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * aim;
+            }
+            Vector2 Star(float now) => At(path, (now - StarStart) / seconds);
+            var end = StarStart + seconds;
+            var fingers = new List<Finger> { Tap(Begin, path[0]) };
+            Finger Trace(float from, float to)
+            {
+                var miss = Miss();
+                return new Finger(from, to, now => Star(now) + miss);
+            }
+            switch (technique)
+            {
+                case "one finger traces":
+                    fingers.Add(Trace(StarStart - .08f, end + .1f));
+                    break;
+                case "taps along the path":
+                    // Eight taps a second with each of two hands.
+                    for (var now = StarStart; now < end + .1f; now += .0625f)
+                    {
+                        fingers.Add(Tap(now, Star(now) + Miss()));
+                    }
+                    break;
+                case "two fingers take turns":
+                    for (var i = 0; i < 4; i++)
+                    {
+                        fingers.Add(Trace(StarStart - .05f + i * seconds / 4, StarStart + (i + 1) * seconds / 4 + (i == 3 ? .1f : .02f)));
+                    }
+                    break;
+                case "hand change in the middle":
+                    fingers.Add(Trace(StarStart - .08f, StarStart + seconds * .45f));
+                    fingers.Add(Trace(StarStart + seconds * .55f, end + .1f));
+                    break;
+                case "a palm rests on the middle":
+                    var middle = At(path, .5f) + Miss();
+                    for (var i = 0; i < 5; i++)
+                    {
+                        var part = middle + Rotate(new Vector2(.25f, 0), i * 72);
+                        fingers.Add(new Finger(StarStart + seconds * .2f, StarStart + seconds * .8f, _ => part));
+                    }
+                    fingers.Add(Trace(StarStart - .08f, StarStart + seconds * .25f));
+                    fingers.Add(Trace(StarStart + seconds * .75f, end + .1f));
+                    break;
+                case "sweeps in from beside":
+                    var direction = At(path, .3f) - At(path, 0);
+                    var side = new Vector2(-direction.y, direction.x).normalized * (random.Next(2) == 0 ? .5f : -.5f);
+                    var miss = Miss();
+                    fingers.Add(new Finger(StarStart, end + .1f, now => Star(now) + miss + side * Mathf.Clamp01(1 - (now - StarStart) / (seconds * .3f))));
+                    break;
+            }
+            return fingers;
+        }
+
+        /// <summary>Compares techniques that do not trace a slide with one finger on its arcade areas.</summary>
+        [Test]
+        public void Slides_Techniques()
+        {
+            var table = new StringBuilder("TECHNIQUES slides done | beside the path | arcade | touchscreen | mobile | AstroDX model\n");
+            var shapes = LoadShapes().Where(x => x.Name != "wifi").ToList();
+            foreach (var technique in Techniques)
+            {
+                foreach (var aim in new[] { 0, .1f, .2f, .3f })
+                {
+                    var random = new Random(7);
+                    var done = new int[4];
+                    var count = 0;
+                    foreach (var (name, paths) in shapes)
+                    {
+                        var seconds = Mathf.Max(.3f, LengthOf(paths[0]) / (2 + (float)random.NextDouble() * 3));
+                        var end = StarStart + seconds + .6f;
+                        var slides = new List<List<Finger>>();
+                        if (technique == "one finger between two slides")
+                        {
+                            // The second slide is the same one key further. The finger goes between both, so in the second it is mirrored.
+                            var between = paths[0].Select(x => (x + Rotate(x, -45)) / 2).ToArray();
+                            var trace = CreateTechnique("one finger traces", between, seconds, aim, random)[1];
+                            slides.Add(new List<Finger> { Tap(Begin, paths[0][0]), trace });
+                            slides.Add(new List<Finger> { Tap(Begin, paths[0][0]), new(trace.Begin, trace.End, now => Rotate(trace.Path(now), 45)) });
+                        }
+                        else
+                        {
+                            slides.Add(CreateTechnique(technique, paths[0], seconds, aim, random));
+                        }
+                        count++;
+                        var judge = StarStart + seconds * .85f;
+                        done[0] += slides.All(x => PlaySlide(name, x, JudgeProfiles.Arcade, end).Seconds != null) ? 1 : 0;
+                        done[1] += slides.All(x => PlaySlide(name, x, JudgeProfiles.TouchScreen, end, judge).Seconds != null) ? 1 : 0;
+                        done[2] += slides.All(x => PlaySlide(name, x, JudgeProfiles.Mobile, end).Seconds != null) ? 1 : 0;
+                        done[3] += slides.All(x => PlayAstroSlide(name, x, end, out _).Seconds != null) ? 1 : 0;
+                    }
+                    Assert.That(done[1], Is.GreaterThanOrEqualTo(done[0]), technique);
+                    Assert.That(done[2], Is.GreaterThanOrEqualTo(done[1]), technique);
+                    table.AppendLine($"{technique} | {aim} R | " + string.Join(" | ", done.Select(x => $"{100f * x / count:F0}%")));
+                }
+            }
+            TestContext.WriteLine(table);
         }
     }
 }

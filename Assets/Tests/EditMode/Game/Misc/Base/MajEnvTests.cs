@@ -354,6 +354,7 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             Assert.That(judge.JudgeProfile, Is.EqualTo(expected));
             Assert.That((judge.SlideWindow, judge.SlideDistance, judge.SlideAreasAhead, judge.TouchCircles, judge.SlideCircles, judge.HoldReleases),
                 Is.EqualTo((true, false, 2, .8f, .9f, false)));
+            Assert.That(judge.SlideAnyFinger, Is.False, "saved custom settings keep their behaviour");
             Step("OnSave", null, null);
             var name = JObject.Parse(_root.FindFile("settings.json")!.ReadAllText())["Judge"]!["JudgeProfile"]!.Value<string>();
             Assert.That(name, Is.EqualTo(expected.ToString()));

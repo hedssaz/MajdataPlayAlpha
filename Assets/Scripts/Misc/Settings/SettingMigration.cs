@@ -177,7 +177,18 @@ namespace MajdataPlay.Settings
             {
                 changed |= MoveLegacyOptions(user, system, move);
             }
+            KeepSlideFingers(user);
             return changed;
+        }
+
+        /// <summary>Keeps the meaning of custom judge settings that were saved when only the tracing finger could count.</summary>
+        /// <param name="user">The root object of settings.json.</param>
+        private static void KeepSlideFingers(JObject user)
+        {
+            if (user[nameof(UserSetting.Judge)] is JObject judge && judge.ContainsKey(nameof(JudgeOptions.SlideCircles)))
+            {
+                CopyIfMissing(judge, nameof(JudgeOptions.SlideAnyFinger), false);
+            }
         }
 
         /// <summary>

@@ -19,8 +19,11 @@ namespace MajdataPlay.Scenes.Game.Judging
         /// <summary>The size of the round touch areas relative to AstroDX, or zero to use only the arcade areas.</summary>
         public float TouchCircles { get; init; }
 
-        /// <summary>The size of the round touch areas for a finger that traces a slide, or zero to use only the arcade areas.</summary>
+        /// <summary>The size of the round touch areas of slides, or zero to use only the arcade areas.</summary>
         public float SlideCircles { get; init; }
+
+        /// <summary>Whether <see cref="SlideCircles"/> counts for every finger from the time of the head on, not only for one that traces the slide.</summary>
+        public bool SlideAnyFinger { get; init; }
 
         /// <summary>Presses the key that a finger points to, also inside the ring.</summary>
         public bool KeysByDirection { get; init; }
@@ -42,7 +45,7 @@ namespace MajdataPlay.Scenes.Game.Judging
         public bool IsSameAs(JudgeRules other) =>
             SlideWindow == other.SlideWindow && SlideDistance == other.SlideDistance &&
             SlideAreasAhead == other.SlideAreasAhead && Math.Abs(TouchCircles - other.TouchCircles) < .01f &&
-            Math.Abs(SlideCircles - other.SlideCircles) < .01f &&
+            Math.Abs(SlideCircles - other.SlideCircles) < .01f && SlideAnyFinger == other.SlideAnyFinger &&
             KeysByDirection == other.KeysByDirection && SlideIntoKeys == other.SlideIntoKeys &&
             HoldReleases == other.HoldReleases;
 
@@ -61,6 +64,7 @@ namespace MajdataPlay.Scenes.Game.Judging
             SlideAreasAhead = options.SlideAreasAhead,
             TouchCircles = options.TouchCircles,
             SlideCircles = options.SlideCircles,
+            SlideAnyFinger = options.SlideAnyFinger,
             KeysByDirection = options.KeysByDirection,
             SlideIntoKeys = options.SlideIntoKeys,
             HoldReleases = options.HoldReleases
@@ -104,13 +108,17 @@ namespace MajdataPlay.Scenes.Game.Judging
             SlideDistance = true,
             SlideAreasAhead = 1,    // section 2, SlideTolerance
             TouchCircles = 1f,      // section 2, TouchSensorRadius
-            SlideCircles = 1f,      // the same, but only for fingers that trace the slide, see SlideTracers
+            SlideCircles = 1f,      // the same
+            SlideAnyFinger = true,  // section 5.1, from the time of the head
             KeysByDirection = true, // section 4
             SlideIntoKeys = true,   // section 1.2
             HoldReleases = true     // section 1.4
         };
 
-        /// <summary>The areas of <see cref="Mobile"/>, but everything about time stays as in the arcade.</summary>
+        /// <summary>
+        /// The areas of <see cref="Mobile"/>, for slides only under a finger that traces them (own choice, see
+        /// <see cref="SlideTracers"/>). Everything about time stays as in the arcade.
+        /// </summary>
         public static readonly JudgeRules TouchScreen = new()
         {
             SlideAreasAhead = Mobile.SlideAreasAhead,
@@ -146,6 +154,7 @@ namespace MajdataPlay.Scenes.Game.Judging
             options.SlideAreasAhead = values.SlideAreasAhead;
             options.TouchCircles = values.TouchCircles;
             options.SlideCircles = values.SlideCircles;
+            options.SlideAnyFinger = values.SlideAnyFinger;
             options.KeysByDirection = values.KeysByDirection;
             options.SlideIntoKeys = values.SlideIntoKeys;
             options.HoldReleases = values.HoldReleases;

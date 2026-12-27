@@ -19,6 +19,8 @@ namespace MajdataPlay.Settings
 
             public const float SlideCircles = 1f;
 
+            public const bool SlideAnyFinger = true;
+
             public const bool KeysByDirection = true;
 
             public const bool SlideIntoKeys = true;

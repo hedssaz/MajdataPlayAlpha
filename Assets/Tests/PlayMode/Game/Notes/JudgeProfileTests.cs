@@ -257,13 +257,14 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
         }
 
         /// <summary>
-        /// A finger that rests between the arcade area of A1 and that of the next area does nothing. One that moves there
+        /// In the touchscreen profile a finger that rests between the arcade areas of A1 and A2 does nothing. One that moves there
         /// traces the slide.
         /// </summary>
         [UnityTest]
-        public IEnumerator Slide_OnlyTheTracingFingerUsesLargerAreas([Values] bool isTracing)
+        public IEnumerator Slide_FingersThatUseLargerAreas([Values(JudgeProfileOption.TouchScreen, JudgeProfileOption.Mobile)] JudgeProfileOption profile,
+            [Values] bool isTracing)
         {
-            _rig.SetJudgeProfile(JudgeProfileOption.Mobile);
+            _rig.SetJudgeProfile(profile);
             var slide = CreateSlide();
             yield return null;
             var start = WideTouchAreas.Center(SensorArea.A1);
@@ -280,7 +281,7 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
                     Areas = isMoved && isTracing ? 0 : AreaBit(SensorArea.A1)
                 });
             });
-            Assert.That(slide.QueueRemaining, Is.EqualTo(isTracing ? 2 : 3));
+            Assert.That(slide.QueueRemaining, Is.EqualTo(isTracing || profile == JudgeProfileOption.Mobile ? 2 : 3));
         }
 
         /// <summary>One finger on B1 hits all touches of one time around it, but not a later one.</summary>

@@ -31,7 +31,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
 
             public (ulong Direct, ulong Entered) Read(int finger, Vector2 position, bool isEnded, long ticks)
             {
-                _state.AddPointer(finger, _camera.WorldToScreenPoint(position * JudgeProfiles.Ring), 0, isEnded, _camera, ticks);
+                // Touches have no depth.
+                _state.AddPointer(finger, (Vector2)_camera.WorldToScreenPoint(position * JudgeProfiles.Ring), 0, isEnded, _camera, ticks);
                 var contact = _state.Contacts[_state.Contacts.Count - 1];
                 Assert.That(Vector2.Distance(contact.Position / JudgeProfiles.Ring, position), Is.LessThan(.001f));
                 return (ToZones(contact.Areas), ToZones(contact.ClickedAreas));
