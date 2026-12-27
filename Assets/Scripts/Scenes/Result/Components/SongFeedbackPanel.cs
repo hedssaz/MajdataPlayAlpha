@@ -13,8 +13,11 @@ using UnityEngine.UI;
 #nullable enable
 namespace MajdataPlay.Scenes.Result.Components
 {
-    public sealed class SongFeedbackPanel : MonoBehaviour
+    public sealed class SongFeedbackPanel : MonoBehaviour, IUiInputHandler
     {
+        /// <summary>Input actions owned by this view.</summary>
+        private readonly FeedbackInputActions _actions = new();
+
         [SerializeField] GameObject _panel = null!;
         [SerializeField] GameObject _songResult = null!;
         [SerializeField] GameObject _scoreIndicators = null!;
@@ -35,6 +38,9 @@ namespace MajdataPlay.Scenes.Result.Components
         [SerializeField] TMP_Text _backLabel = null!;
         [SerializeField] TMP_Text _nextLabel = null!;
 
+        /// <summary>Gets the localized typeface shared by the result confirmation button and its save status.</summary>
+        internal TMP_FontAsset ConfirmationFont => _nextLabel.font;
+
         public bool IsOpen => _panel.activeSelf;
         /// <summary>Gets whether the panel may be shown: the player may send and the server answers the interaction API.</summary>
         public bool IsAvailable { get; private set; }
@@ -54,8 +60,6 @@ namespace MajdataPlay.Scenes.Result.Components
         /// vote even when it equals <see cref="_submittedVote"/>.
         /// </summary>
         bool _isVoteUnconfirmed;
-        bool _likeHeld;
-        bool _dislikeHeld;
         MotionHandle _fade;
 
         void Awake()
@@ -63,6 +67,55 @@ namespace MajdataPlay.Scenes.Result.Components
             _clearButton.onClick.AddListener(ClearComment);
             _commentInput.onValueChanged.AddListener(_ => UpdateClearButton());
             _commentInput.richText = false;
+            ApplyInputFontToLabels();
+        }
+
+        /// <summary>
+        /// Draws every label of the panel with the font of the comment input, so each label is taken from one atlas.
+        /// </summary>
+        /// <remarks>
+        /// The labels are authored with the Japanese UI face, whose atlas has no glyph for 提, 继, 续, 评 and the other
+        /// characters of the panel's own text. TMP renders such a character from the dynamic fallback atlases that the
+        /// whole screen shares, so one short label mixes atlases: the submit label takes 交 from the static atlas and
+        /// 提 from a fallback. A label that is generated again after another string rasterized a glyph into the same
+        /// fallback atlas can then show that other glyph (the wrong character reported for the submit button). The
+        /// comment input already uses the face that contains the panel's text, so the labels follow it and no label
+        /// needs a fallback to be drawn.
+        /// </remarks>
+        internal void ApplyInputFontToLabels()
+        {
+            var source = _commentInput == null ? null : _commentInput.textComponent;
+            if (source == null || source.font == null)
+            {
+                return;
+            }
+            var font = source.font;
+            var material = source.fontSharedMaterial;
+            foreach (var label in _panel.GetComponentsInChildren<TMP_Text>(true))
+            {
+                UseFont(label, font, material);
+            }
+            UseFont(_feedbackEntryLabel, font, material);
+            UseFont(_backLabel, font, material);
+            UseFont(_nextLabel, font, material);
+            UseFont(_status, font, material);
+        }
+
+        /// <summary>Switches one label to the panel font, keeping its size, color and alignment.</summary>
+        /// <param name="label">The label to switch; skipped when it is null or already uses the font.</param>
+        /// <param name="font">The font asset the panel draws its text with.</param>
+        /// <param name="material">The material of <paramref name="font"/>, or null to keep the default material of the font.</param>
+        static void UseFont(TMP_Text? label, TMP_FontAsset font, Material? material)
+        {
+            if (label == null || label.font == font)
+            {
+                return;
+            }
+            label.font = font;
+            if (material != null)
+            {
+                label.fontSharedMaterial = material;
+            }
         }
 
         /// <summary>
@@ -78,8 +131,7 @@ namespace MajdataPlay.Scenes.Result.Components
             IsAvailable = false;
             IsFirstPlay = false;
             _canSend = allowFeedback && _song != null
-                && _song.ServerInfo.RuntimeConfig.IsLoggedIn
-                && _song.ServerInfo.RuntimeConfig.AuthMethod != NetAuthMethodOption.None;
+                && Online.FindContext(_song.ServerInfo) is { IsLoggedIn: true, AuthMethod: not NetAuthMethodOption.None };
             if (_canSend)
             {
                 // Ratings belong to the song/chart ID, shared by all its difficulties.
@@ -239,19 +291,6 @@ namespace MajdataPlay.Scenes.Result.Components
             RefreshControls();
         }
 
-        void UpdateVoteSensors(bool likeHeld, bool dislikeHeld)
-        {
-            var likePressed = likeHeld && !_likeHeld;
-            var dislikePressed = dislikeHeld && !_dislikeHeld;
-            _likeHeld = likeHeld;
-            _dislikeHeld = dislikeHeld;
-
-            // Keep tracking held contacts while hidden/loading so enabling feedback cannot vote.
-            if (!IsOpen || IsBusy || _loading) return;
-            if (likePressed) SelectVote(1);
-            else if (dislikePressed) SelectVote(-1);
-        }
-
         /// <summary>
         /// Sends the vote when it changed or its last request failed, then the comment when one was written. The vote
         /// states the wanted result, so it is safe to send again; the comment is sent once.
@@ -367,28 +406,52 @@ namespace MajdataPlay.Scenes.Result.Components
             _commentInput.MoveTextEnd(false);
         }
 
-        void Update()
+        private void OnDisable()
         {
-            // Mouse and touchscreen presses already enter this same sensor pipeline.
-            // Merge the entire dislike region before detecting its press edge.
-            UpdateVoteSensors(InputManager.GetSensorState(SensorArea.C).IsPressed,
-                InputManager.GetSensorState(SensorArea.B2).IsPressed
-                || InputManager.GetSensorState(SensorArea.B3).IsPressed
-                || InputManager.GetSensorState(SensorArea.E3).IsPressed);
-            if (!IsOpen || IsBusy) return;
-            // A3 here is the touch sensor over the input's clear icon, not cabinet button 3.
-            if (InputManager.IsSensorPressedInThisFrame(SensorArea.A3)) ClearComment();
-            else if (InputManager.IsSensorPressedInThisFrame(SensorArea.B4)
-                  || InputManager.IsSensorPressedInThisFrame(SensorArea.B5)
-                  || InputManager.IsSensorPressedInThisFrame(SensorArea.E4)
-                  || InputManager.IsSensorPressedInThisFrame(SensorArea.E5)
-                  || InputManager.IsSensorPressedInThisFrame(SensorArea.E6)
-                  || InputManager.IsSensorPressedInThisFrame(SensorArea.D4)) FocusComment();
+            _actions.CancelAll();
+        }
+
+        /// <inheritdoc/>
+        void IUiInputHandler.CancelInput()
+        {
+            _actions.CancelAll();
+        }
+
+        /// <inheritdoc/>
+        void IUiInputHandler.HandleInput(ref UiInputContext context)
+        {
+            // Track each region even while loading so an existing hold cannot vote on becoming ready.
+            var like = context.TryConsume(_actions.Like, UiTrigger.Pressed);
+            var dislike = context.TryConsume(_actions.Dislike, UiTrigger.Pressed);
+            if (!IsOpen || IsBusy)
+            {
+                return;
+            }
+            if (like)
+            {
+                SelectVote(1);
+            }
+            else if (dislike)
+            {
+                SelectVote(-1);
+            }
+            if (context.TryConsume(_actions.Clear, UiTrigger.Pressed))
+            {
+                ClearComment();
+            }
+            else if (context.TryConsume(_actions.Focus, UiTrigger.Pressed))
+            {
+                FocusComment();
+            }
         }
 
         void OnDestroy()
         {
             _fade.TryCancel();
+            if (_clearButton != null)
+            {
+                _clearButton.onClick.RemoveListener(ClearComment);
+            }
         }
     }
 }

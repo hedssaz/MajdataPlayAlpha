@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MajdataPlay.IO;
 using MajdataPlay.Scenes.Game;
 using MajdataPlay.Scenes.Game.Utils;
@@ -33,9 +34,8 @@ namespace MajdataPlay.Alpha
                 (Primary >= 0 ? states[Primary] : SwitchStatus.Off) |
                 (Secondary >= 0 ? states[Secondary] : SwitchStatus.Off);
 
-            // Either area can supply a hit. Two reports for the same frame do not add extra hits.
-            internal int Clicks(ReadOnlySpan<int> counts) => Secondary < 0
-                ? counts[Primary] : Math.Max(counts[Primary], counts[Secondary]);
+            internal long ReadTicks(ReadOnlySpan<long> ticks) => Secondary < 0
+                ? ticks[Primary] : Earliest(ticks[Primary], ticks[Secondary]);
         }
 
         internal static bool DidButtonMove(int index) => (changedButtons & (1u << index)) != 0;
@@ -152,11 +152,28 @@ namespace MajdataPlay.Alpha
                 ? new AreaPair(best) : new AreaPair(best, second);
         }
 
-        internal static void RemapButtons(Span<SwitchStatus> states) =>
+        internal static void RemapButtons(Span<SwitchStatus> states, Span<long> pressTicks)
+        {
             changedButtons = (uint)RemapStates(states.Slice(0, 8), buttons, enteredButtons);
+            RemapTicks(pressTicks.Slice(0, 8), buttons);
+        }
 
-        internal static void RemapSensors(Span<SwitchStatus> states) =>
+        internal static void RemapSensors(Span<SwitchStatus> states, Span<long> pressTicks)
+        {
             changedSensors = RemapStates(states, sensors, enteredSensors);
+            RemapTicks(pressTicks, sensors);
+        }
+
+        static void RemapTicks(Span<long> pressTicks, AreaPair[] mapping)
+        {
+            if (!remapFrame) return;
+            Span<long> raw = stackalloc long[pressTicks.Length];
+            pressTicks.CopyTo(raw);
+            for (var i = 0; i < mapping.Length; i++) pressTicks[i] = mapping[i].ReadTicks(raw);
+        }
+
+        // Zero is a press without a time.
+        static long Earliest(long left, long right) => left == 0 ? right : right == 0 ? left : Math.Min(left, right);
 
         static ulong RemapStates(Span<SwitchStatus> states, AreaPair[] mapping, AreaPair[] entered)
         {
@@ -172,14 +189,29 @@ namespace MajdataPlay.Alpha
             return movedOntoPress;
         }
 
-        internal static void RemapClicks(Span<int> buttonCounts, Span<int> sensorCounts)
+        /// <summary>Gets the physical areas that a chart area reads; the second one is -1 when there is none.</summary>
+        internal static (int Primary, int Secondary) GetButtonSources(int index) =>
+            remapFrame ? (buttons[index].Primary, buttons[index].Secondary) : (index, -1);
+
+        internal static (int Primary, int Secondary) GetSensorSources(int index) =>
+            remapFrame ? (sensors[index].Primary, sensors[index].Secondary) : (index, -1);
+
+        /// <summary>Adds the clicks of a second physical area, both in the order of their times.</summary>
+        /// <remarks>
+        /// Either area can supply a hit. Two reports for the same frame do not add extra hits, so the result has as many
+        /// clicks as the area with more of them. A finger on both areas has the same time in both and counts once.
+        /// </remarks>
+        internal static void MergeClicks(List<long> clicks, List<long> others)
         {
-            if (!active) return;
-            Span<int> raw = stackalloc int[33];
-            buttonCounts.Slice(0, 8).CopyTo(raw);
-            for (var i = 0; i < 8; i++) buttonCounts[i] = buttons[i].Clicks(raw);
-            sensorCounts.CopyTo(raw);
-            for (var i = 0; i < 33; i++) sensorCounts[i] = sensors[i].Clicks(raw);
+            var count = Math.Max(clicks.Count, others.Count);
+            var position = 0;
+            foreach (var ticks in others)
+            {
+                while (position < clicks.Count && PointerInputState.CompareClickTicks(clicks[position], ticks) < 0) position++;
+                if (position == clicks.Count || clicks[position] != ticks) clicks.Insert(position, ticks);
+                position++;
+            }
+            if (clicks.Count > count) clicks.RemoveRange(count, clicks.Count - count);
         }
     }
 }

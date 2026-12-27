@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using MajdataPlay.FFmpeg.Internal;
 using MajdataPlay.FFmpeg.Interop;
-using MajdataPlay.Diagnostics;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -109,6 +108,12 @@ namespace MajdataPlay.FFmpeg
         private Texture? _texture;
         /// <summary>Reuses renderer property storage when assigning video textures.</summary>
         private MaterialPropertyBlock? _materialProperties;
+        /// <summary>Identifies the renderer whose property is currently overridden by this player.</summary>
+        private Renderer? _boundRenderer;
+        /// <summary>Identifies the material property used by the current binding, including after Inspector edits.</summary>
+        private string _boundProperty = string.Empty;
+        /// <summary>Preserves the previous texture override across video frame replacements.</summary>
+        private Texture? _previousTexture;
         /// <summary>Complete the pending preparation and seek operations, respectively.</summary>
         private TaskCompletionSource<bool>? _prepareCompletion, _seekCompletion;
         /// <summary>Carries cancellation for the pending preparation operation.</summary>
@@ -257,7 +262,7 @@ namespace MajdataPlay.FFmpeg
                 _session?.SetPlayback(rate: value);
                 if (_playbackRate != value)
                 {
-                    MajDebug.LogDebug("FFmpeg", "[Player] Playback rate=" + value + ".");
+                    FFmpegLog.LogDebug("[Player] Playback rate=" + value + ".");
                 }
 
                 _playbackRate = value;
@@ -389,7 +394,7 @@ namespace MajdataPlay.FFmpeg
                     AllowHardwareCpuUpload = !_hardwareRequired,
                     HardwareFallbackRoute = _hardwareFallbackRoute
                 };
-                MajDebug.LogInfo("FFmpeg", "[Player] Preparing video; preferred decoder="
+                FFmpegLog.LogInfo("[Player] Preparing video; preferred decoder="
                     + PreferredDecoderType + ", prefer native textures=" + _preferNativeTextures + ", require GPU-only="
                     + _hardwareRequired + ", hardware fallback route=" + _hardwareFallbackRoute + ".");
                 if (_preferHardwareDecoding || _hardwareRequired)
@@ -482,7 +487,7 @@ namespace MajdataPlay.FFmpeg
 
             State = VideoPlaybackState.Playing;
             _session!.SetPlayback(playing: true);
-            MajDebug.LogDebug("FFmpeg", "[Player] Play at " + TimeSeconds.ToString("F3") + " s.");
+            FFmpegLog.LogDebug("[Player] Play at " + TimeSeconds.ToString("F3") + " s.");
             Started?.Invoke(this);
         }
 
@@ -506,7 +511,7 @@ namespace MajdataPlay.FFmpeg
             _session!.SetPlayback(playing: false);
             _waitingForFrame = false;
             State = VideoPlaybackState.Paused;
-            MajDebug.LogDebug("FFmpeg", "[Player] Pause at " + TimeSeconds.ToString("F3") + " s.");
+            FFmpegLog.LogDebug("[Player] Pause at " + TimeSeconds.ToString("F3") + " s.");
             Paused?.Invoke(this);
         }
 
@@ -544,7 +549,7 @@ namespace MajdataPlay.FFmpeg
         {
             CheckThread();
             _playWhenReady = false;
-            MajDebug.LogDebug("FFmpeg", "[Player] Stop requested.");
+            FFmpegLog.LogDebug("[Player] Stop requested.");
             if (!IsPrepared || !IsSeekable)
             {
                 var closeRevision = _controlRevision + 1;
@@ -592,7 +597,7 @@ namespace MajdataPlay.FFmpeg
             CheckThread();
             if (_session != null)
             {
-                MajDebug.LogDebug("FFmpeg", "[Player] Closing decoder session.");
+                FFmpegLog.LogDebug("[Player] Closing decoder session.");
             }
 
             _controlRevision++;
@@ -648,7 +653,7 @@ namespace MajdataPlay.FFmpeg
             // Observe failures for fire-and-forget VLC-style setters too.
             Observe(_seekCompletion.Task);
             _seekTarget = ClampTime(seconds);
-            MajDebug.LogDebug("FFmpeg", "[Player] Seek to " + _seekTarget.ToString("F3") + " s; resume=" + afterSeek + ".");
+            FFmpegLog.LogDebug("[Player] Seek to " + _seekTarget.ToString("F3") + " s; resume=" + afterSeek + ".");
             _afterSeek = afterSeek;
             _waitingForFrame = false;
             _stepRequested = false;
@@ -666,7 +671,7 @@ namespace MajdataPlay.FFmpeg
                 return;
             }
 
-            using var profile = UnityProfiler.Create("FFmpeg.Player.Update");
+            using var profile = FFmpegProfilerScope.Create("FFmpeg.Player.Update");
             var session = _session;
             var revision = _controlRevision;
             try
@@ -720,7 +725,7 @@ namespace MajdataPlay.FFmpeg
                             _session!.SetPlayback(position: 0);
                             _prepared = true;
                             State = VideoPlaybackState.Prepared;
-                            MajDebug.LogInfo("FFmpeg", "[Player] Prepared; encoding=" + CodecName
+                            FFmpegLog.LogInfo("[Player] Prepared; encoding=" + CodecName
                                 + ", decoder=" + DecoderName + ", type=" + DecoderType + ", device=" + DecoderDevice
                                 + ", threads=" + DecoderThreadCount + " (" + DecoderThreadingMode + ").");
                             var completion = _prepareCompletion;
@@ -817,7 +822,7 @@ namespace MajdataPlay.FFmpeg
             var completion = _seekCompletion;
             _seekCompletion = null;
             completion?.TrySetResult(true);
-            MajDebug.LogDebug("FFmpeg", "[Player] Seek completed at " + _seekTarget.ToString("F3") + " s.");
+            FFmpegLog.LogDebug("[Player] Seek completed at " + _seekTarget.ToString("F3") + " s.");
             SeekCompleted?.Invoke(this);
         }
 
@@ -855,7 +860,7 @@ namespace MajdataPlay.FFmpeg
                 session.SetPlayback(position: LengthSeconds > 0 ? LengthSeconds : _lastFrameEnd, playing: false);
                 _waitingForFrame = false;
                 State = VideoPlaybackState.Ended;
-                MajDebug.LogDebug("FFmpeg", "[Player] End reached; loop=" + Loop + ".");
+                FFmpegLog.LogDebug("[Player] End reached; loop=" + Loop + ".");
                 EndReached?.Invoke(this);
                 if (Loop && IsSeekable && State == VideoPlaybackState.Ended)
                 {
@@ -906,7 +911,7 @@ namespace MajdataPlay.FFmpeg
         /// <exception cref="NotSupportedException">The requested dimensions, codec, platform, or native transport cannot be supported.</exception>
         private bool Present(DecodedVideoFrame frame)
         {
-            using var profile = UnityProfiler.Create("FFmpeg.Player.Present");
+            using var profile = FFmpegProfilerScope.Create("FFmpeg.Player.Present");
             var session = _session;
             var revision = _controlRevision;
             Texture? output = null;
@@ -933,7 +938,7 @@ namespace MajdataPlay.FFmpeg
                     };
                 }
 
-                using (UnityProfiler.Create("FFmpeg.Player.CpuUpload"))
+                using (FFmpegProfilerScope.Create("FFmpeg.Player.CpuUpload"))
                 {
                     _uploadTexture.LoadRawTextureData(frame.Data, frame.DataSize);
                     _uploadTexture.Apply(false, false);
@@ -946,12 +951,20 @@ namespace MajdataPlay.FFmpeg
             if (_reportedTransferMode != TransferMode)
             {
                 _reportedTransferMode = TransferMode;
-                MajDebug.LogInfo("FFmpeg", "[Player] Texture transfer=" + TransferMode + ".");
+                FFmpegLog.LogInfo("[Player] Texture transfer=" + TransferMode + ".");
             }
 
             if (_targetTexture != null)
             {
-                Graphics.Blit(output, _targetTexture);
+                var active = RenderTexture.active;
+                try
+                {
+                    Graphics.Blit(output, _targetTexture);
+                }
+                finally
+                {
+                    RenderTexture.active = active;
+                }
                 output = _targetTexture;
             }
 
@@ -978,29 +991,74 @@ namespace MajdataPlay.FFmpeg
         /// <param name="revision">The captured control revision used to detect reentrant playback changes.</param>
         /// <returns>True if both the session and control revision still match.</returns>
         private bool IsCurrent(VideoDecodeSession? session, long revision) => _session == session && _controlRevision == revision;
+
         /// <summary>Updates renderer output and notifies listeners when the displayed texture changes.</summary>
-        /// <param name="value">The value to validate or assign.</param>
+        /// <param name="value">The new video output, or null when closing or replacing the decoder.</param>
         private void SetTexture(Texture? value)
         {
-            if (_texture == value)
+            // A destroyed Unity texture compares equal to null but still needs a final notification.
+            if (ReferenceEquals(_texture, value))
             {
                 return;
             }
 
-            _texture = value;
-            if (_targetRenderer != null)
+            if (value == null || _boundRenderer != _targetRenderer || _boundProperty != _textureProperty)
             {
-                if (_materialProperties == null)
-                {
-                    _materialProperties = new MaterialPropertyBlock();
-                }
-
+                ReleaseRendererTexture();
+            }
+            if (value != null && _targetRenderer != null)
+            {
+                _materialProperties ??= new MaterialPropertyBlock();
                 _targetRenderer.GetPropertyBlock(_materialProperties);
-                _materialProperties.SetTexture(_textureProperty, value != null ? value : Texture2D.blackTexture);
-                _targetRenderer.SetPropertyBlock(_materialProperties);
+                var current = _materialProperties.GetTexture(_textureProperty);
+                if (_boundRenderer == null || current != _texture)
+                {
+                    _previousTexture = current;
+                }
+                _boundRenderer = _targetRenderer;
+                _boundProperty = _textureProperty;
+                _materialProperties.SetTexture(_boundProperty, value);
+                _boundRenderer.SetPropertyBlock(_materialProperties);
             }
 
+            _texture = value;
             TextureChanged?.Invoke(this, value);
+        }
+
+        /// <summary>Restores only the video slot if the renderer still displays our last texture.</summary>
+        private void ReleaseRendererTexture()
+        {
+            var renderer = _boundRenderer;
+            var previous = _previousTexture;
+            _boundRenderer = null;
+            _previousTexture = null;
+            if (renderer == null || _materialProperties == null)
+            {
+                _materialProperties?.Clear();
+                return;
+            }
+
+            // Unity rejects a null texture and cannot remove a single override. Re-read the
+            // live block so other properties changed during playback keep their latest values.
+            renderer.GetPropertyBlock(_materialProperties);
+            if (_materialProperties.HasTexture(_boundProperty) && _materialProperties.GetTexture(_boundProperty) == _texture)
+            {
+                if (previous == null && renderer is SpriteRenderer sprite && sprite.sprite != null && _boundProperty == "_MainTex")
+                {
+                    previous = sprite.sprite.texture;
+                }
+                if (previous == null)
+                {
+                    var material = renderer.sharedMaterial;
+                    if (material != null && material.HasTexture(_boundProperty))
+                    {
+                        previous = material.GetTexture(_boundProperty);
+                    }
+                }
+                _materialProperties.SetTexture(_boundProperty, previous != null ? previous : Texture2D.blackTexture);
+                renderer.SetPropertyBlock(_materialProperties);
+            }
+            _materialProperties.Clear();
         }
 
         /// <summary>Closes failed playback, faults pending tasks, and reports the error to listeners.</summary>
@@ -1024,7 +1082,7 @@ namespace MajdataPlay.FFmpeg
                 ErrorReceived?.Invoke(this, LastError);
             }
 
-            MajDebug.LogError("FFmpeg", "[Player] Playback failed: " + error);
+            FFmpegLog.LogError("[Player] Playback failed: " + error);
         }
 
         /// <summary>Selects the next permitted hardware or software transport after a presentation failure.</summary>
@@ -1038,7 +1096,7 @@ namespace MajdataPlay.FFmpeg
                 && CanUseRendererNativeBackend())
             {
                 _rendererBackendOnly = true;
-                MajDebug.LogWarning("FFmpeg", "[Player] Independent GPU transport failed; retrying the renderer-native hardware backend. " + reason.Message);
+                FFmpegLog.LogWarning("[Player] Independent GPU transport failed; retrying the renderer-native hardware backend. " + reason.Message);
                 RecoverPlayback(reason, false, true);
                 return;
             }
@@ -1052,7 +1110,7 @@ namespace MajdataPlay.FFmpeg
                 _platformBackendOnly = true;
                 if (retryPlatform)
                 {
-                    MajDebug.LogWarning("FFmpeg", "[Player] Native video decoder failed; retrying the platform hardware backend. " + reason.Message);
+                    FFmpegLog.LogWarning("[Player] Native video decoder failed; retrying the platform hardware backend. " + reason.Message);
                     bool native = _preferNativeTextures || _hardwareRequired;
                     RecoverPlayback(reason, !native, native);
                     return;
@@ -1072,7 +1130,7 @@ namespace MajdataPlay.FFmpeg
             }
 
             _hardwareCpuUploadAttempted = true;
-            MajDebug.LogWarning("FFmpeg", "[Player] Hardware playback path failed; retrying hardware decoding with CPU upload. " + reason.Message);
+            FFmpegLog.LogWarning("[Player] Hardware playback path failed; retrying hardware decoding with CPU upload. " + reason.Message);
             RecoverPlayback(reason, true);
         }
 
@@ -1087,7 +1145,7 @@ namespace MajdataPlay.FFmpeg
                 return;
             }
 
-            MajDebug.LogWarning("FFmpeg", "[Player] Hardware playback unavailable; retrying software decoding with CPU upload. " + reason.Message);
+            FFmpegLog.LogWarning("[Player] Hardware playback unavailable; retrying software decoding with CPU upload. " + reason.Message);
             RecoverPlayback(reason, false);
         }
 
@@ -1153,7 +1211,7 @@ namespace MajdataPlay.FFmpeg
                 if (nativeTransport && !_hardwareRequired)
                 {
                     _hardwareCpuUploadAttempted = true;
-                    MajDebug.LogWarning("FFmpeg", "[Player] GPU transport failed; retrying hardware decoding with CPU upload. " + recoveryError.Message);
+                    FFmpegLog.LogWarning("[Player] GPU transport failed; retrying hardware decoding with CPU upload. " + recoveryError.Message);
                     RecoverPlayback(recoveryError, true);
                 }
                 else if (hardwareCpuUpload)

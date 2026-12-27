@@ -1,5 +1,8 @@
 using System;
 using MajdataPlay.Rendering;
+using MajdataPlay.Scenes.Game.Buffers;
+using MajdataPlay.Scenes.Game.Notes.Controllers;
+using MajdataPlay.Scenes.Game.Notes.Skins;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -8,7 +11,7 @@ using UnityEngine.Rendering;
 namespace MajdataPlay.Tests.Game.Rendering
 {
     /// <summary>
-    /// Verifies the SpriteRenderer-like API of <see cref="RawSpriteRenderer"/> and <see cref="NoteRenderer"/> in Edit Mode,
+    /// Verifies the SpriteRenderer-like API of <see cref="RawSpriteRenderer"/> in Edit Mode,
     /// where the components run because they execute always.
     /// </summary>
     public class RawSpriteRendererTests
@@ -84,6 +87,48 @@ namespace MajdataPlay.Tests.Game.Rendering
             Assert.That(meshRenderer.sharedMaterial, Is.Not.SameAs(_material));
             Assert.That(meshRenderer.sharedMaterial.GetTexture("_MainTex"), Is.SameAs(_sprite.texture));
             Assert.That(renderer.SharedMaterial, Is.SameAs(_material));
+        }
+
+        /// <summary>Checks that a chart retains only its selected border across renderer lifetimes.</summary>
+        /// <param name="isBreak">Whether to prepare a break note.</param>
+        /// <param name="isMine">Whether to prepare a mine.</param>
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void TouchHoldPool_PreparesAndReleasesBorder(bool isBreak, bool isMine)
+        {
+            var pool = _objects.Add<NotePoolManager>();
+            var border = Create();
+            border.enabled = false;
+            border.SharedMaterial = _material;
+            border.FlipX = true;
+            var skin = new TouchHoldSkin
+            {
+                Boader = !isBreak && !isMine ? _sprite : null!,
+                Boader_Break = isBreak && !isMine ? _sprite : null!,
+                Boader_Mine = !isBreak && isMine ? _sprite : null!,
+                Boader_Break_Mine = isBreak && isMine ? _sprite : null!
+            };
+            var info = new TouchHoldPoolingInfo { IsBreak = isBreak, IsMine = isMine };
+            pool.AddTouchHold(info);
+            pool.AddTouchHold(info);
+            pool.PrepareTouchHoldBorders(border, skin);
+            Assert.That(border.Sprite, Is.Null);
+            Assert.That(border.enabled, Is.False);
+
+            border.Sprite = _sprite;
+            border.enabled = true;
+            var mesh = border.GetComponent<MeshFilter>().sharedMesh;
+            var material = border.GetComponent<MeshRenderer>().sharedMaterial;
+            UnityEngine.Object.DestroyImmediate(border.gameObject);
+            Assert.That(mesh != null, Is.True);
+            Assert.That(material != null, Is.True);
+
+            pool.Clear();
+            Assert.That(mesh == null, Is.True);
+            Assert.That(material == null, Is.True);
+            UnityMessages.Send(pool, "OnDestroy");
         }
 
         /// <summary>Checks that renderers with identical settings share one mesh and material.</summary>
@@ -350,27 +395,6 @@ namespace MajdataPlay.Tests.Game.Rendering
                 "registering a renderer installs the updater");
             var empty = new UnityEngine.LowLevel.PlayerLoopSystem();
             Assert.That(PrivateMember.InvokeStatic<bool>(typeof(RawSpriteRenderer.Updater), "ContainsMarker", empty, marker), Is.False);
-        }
-
-        /// <summary>Checks that the note renderer falls back to the base mesh and material while the editor is not playing.</summary>
-        [Test]
-        public void NoteRenderer_UsesBaseResourcesOutsidePlayMode()
-        {
-            var renderer = _objects.Add<NoteRenderer>();
-            UnityMessages.Send(renderer, "Awake");
-            UnityMessages.Send(renderer, "OnEnable");
-            renderer.SharedMaterial = _material;
-            renderer.Sprite = _sprite;
-            Apply(renderer);
-            var simpleMesh = renderer.GetComponent<MeshFilter>().sharedMesh;
-            renderer.DrawMode = SpriteDrawMode.Sliced;
-            renderer.Size = new Vector2(3, 3);
-            Apply(renderer);
-
-            Assert.That(simpleMesh, Is.Not.Null);
-            Assert.That(renderer.GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.EqualTo(36));
-            Assert.That(renderer.GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_MainTex"), Is.SameAs(_sprite.texture));
-            Assert.That(PrivateMember.GetField<int>(renderer, "_resourceVersion"), Is.EqualTo(NoteSpriteResources.Version));
         }
 
         /// <summary>Creates a renderer, optionally with a sprite already applied.</summary>

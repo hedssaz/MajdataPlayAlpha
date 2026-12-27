@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>UNITY_EDITOR;UNITY_EDITOR_WIN;UNITY_STANDALONE_WIN</DefineConstants>
+    <UnityEditor Condition="'$(UnityEditor)' == ''">C:/Program Files/Unity Editors/6000.3.17f1/Editor</UnityEditor>
+    <!-- Unity.Burst, Unity.Mathematics and Core RP come from a Unity project's Library/ScriptAssemblies: by default the
+         project that contains this repository (for example MajdataPlay, with this repository as a submodule), otherwise
+         pass -p:UnityScriptAssemblies=<project>/Library/ScriptAssemblies. -->
+    <UnityProjectPath Condition="'$(UnityProjectPath)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildThisFileDirectory)', 'ProjectSettings/ProjectVersion.txt'))</UnityProjectPath>
+    <UnityScriptAssemblies Condition="'$(UnityScriptAssemblies)' == ''">$(UnityProjectPath)/Library/ScriptAssemblies</UnityScriptAssemblies>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <NoWarn>$(NoWarn);8981;0108;0169</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="ConverterChecks.cs" />
+    <Compile Include="ConversionThreadChecks.cs" />
+    <Compile Include="VideoBitRateChecks.cs" />
+    <Compile Include="AllocationChecks.cs" />
+    <Compile Include="EncodingChecks.cs" />
+    <Compile Include="MuxingChecks.cs" />
+    <Compile Include="FrameEvictionChecks.cs" />
+    <Compile Include="GpuWaitChecks.cs" />
+    <Compile Include="HardwareRejectionChecks.cs" />
+    <Compile Include="NativeContentChecks.cs" />
+    <Compile Include="CaptureTimelineChecks.cs" />
+    <Compile Include="ValidationHostServices.cs" />
+    <!-- Only the plugin (playback and recording), FFmpeg.AutoGen and Unity: the game's adapters, storage, diagnostics and MRP
+         are validated by ../FFmpegGameValidation. -->
+    <Compile Include="../../../Runtime/**/*.cs" />
+    <Compile Include="../../../Recording/Runtime/**/*.cs" />
+    <Compile Include="../../../AutoGen/Runtime/**/*.cs" />
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(UnityEditor)/Data/Managed/UnityEngine/UnityEngine.CoreModule.dll</HintPath></Reference>
+    <!-- UNITY_EDITOR is defined, so the sources compile their [UnityEditor.InitializeOnLoadMethod] registrations. -->
+    <Reference Include="UnityEditor.CoreModule"><HintPath>$(UnityEditor)/Data/Managed/UnityEngine/UnityEditor.CoreModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(UnityEditor)/Data/Managed/UnityEngine/UnityEngine.ImageConversionModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.AndroidJNIModule"><HintPath>$(UnityEditor)/Data/Managed/UnityEngine/UnityEngine.AndroidJNIModule.dll</HintPath></Reference>
+    <Reference Include="Unity.Burst"><HintPath>$(UnityScriptAssemblies)/Unity.Burst.dll</HintPath></Reference>
+    <Reference Include="Unity.Mathematics"><HintPath>$(UnityScriptAssemblies)/Unity.Mathematics.dll</HintPath></Reference>
+    <Reference Include="Unity.RenderPipelines.Core.Runtime"><HintPath>$(UnityScriptAssemblies)/Unity.RenderPipelines.Core.Runtime.dll</HintPath></Reference>
+  </ItemGroup>
+  <Target Name="CheckUnityInputs" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('../../../AutoGen/Runtime')" Text="The FFmpeg.AutoGen runtime is missing from AutoGen/Runtime." />
+    <Error Condition="!Exists('$(UnityScriptAssemblies)/Unity.Burst.dll')" Text="Unity.Burst.dll was not found in '$(UnityScriptAssemblies)'. Open a Unity project that contains this repository once, or pass -p:UnityScriptAssemblies=&lt;project&gt;/Library/ScriptAssemblies." />
+  </Target>
+</Project>

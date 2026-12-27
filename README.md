@@ -1,6 +1,6 @@
 # MajdataPlayAlpha
 
-基于 [TeamMajdata/MajdataPlay 2.1.2](https://github.com/TeamMajdata/MajdataPlay/releases/tag/v2.1.2-20261119-f782592)，支持 MajdataViewAlpha 0.6.0 至 0.6.2 谱面语法。程序版本为 **0.6.2 (2.1.2)**，沿用 MajPlay 的输入、判定与计分。
+基于 [TeamMajdata/MajdataPlay 2.1.5](https://github.com/TeamMajdata/MajdataPlay/commit/d2189b0ee67413db09ff0cf4e451f984aed538d6)，支持 MajdataViewAlpha 0.6.0 至 0.6.2 谱面语法。程序版本为 **0.6.2 (2.1.5)**，沿用 MajPlay 的输入、判定与计分。
 
 支持 SV / HS、BOUNCE、SPAWN / DESTROY、COLOR / COLORV、SIZE / SIZEV、ALPHA / ALPHAV、ANGLE / ANGLEV、FAKE、图片与轨迹继承、D 区、TouchSlide / P/Q / rp/rq、字幕、显示指令、噪域和滤镜。支持数值与 RGB 渐变；TEXT 支持颜色和 Fonts 内的字体路径。读取 `media_timeline.json` 的音视频剪辑。
 

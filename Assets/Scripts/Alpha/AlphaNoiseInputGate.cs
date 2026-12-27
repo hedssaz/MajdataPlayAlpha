@@ -50,11 +50,18 @@ namespace MajdataPlay.Alpha
 
         internal static bool IsBlocked(SensorArea sensor)
         {
+            var controller = AlphaSimaiParser.Current.HasNoise ? Majdata<INoteController>.Instance : null;
+            return controller != null && IsBlocked(sensor, controller.ThisFrameSec);
+        }
+
+        /// <summary>Checks an area at a chart time, such as the moment of a press.</summary>
+        internal static bool IsBlocked(SensorArea sensor, float time)
+        {
             var timeline = AlphaSimaiParser.Current;
             if (!timeline.HasNoise) return false;
             var controller=Majdata<INoteController>.Instance;
             return controller!=null && controller.IsStart &&
-                (timeline.Noise.IsBlocked((int)sensor,controller.ThisFrameSec) ||
+                (timeline.Noise.IsBlocked((int)sensor,time) ||
                  MajEnv.UserSettings.Game.StrictNoise && (adjacentMask & (1UL << (int)sensor)) != 0);
         }
     }

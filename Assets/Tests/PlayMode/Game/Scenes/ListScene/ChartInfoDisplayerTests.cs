@@ -2,10 +2,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using LitMotion;
+using MajdataPlay.Net;
 using MajdataPlay.Net.Models;
 using MajdataPlay.Scenes.List;
 using MajdataPlay.Tests.Game.Scenes.PlayMode.Support;
+using MajdataPlay.Threading;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
@@ -157,6 +160,22 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
             Assert.That(material.GetColor("_OutlineColor"), Is.EqualTo(Color.gray).Using(colorComparer));
         }
 
+        /// <summary>Checks that only a displayed axis can select one of the six material colors.</summary>
+        [Test]
+        public void Radar_SeventhScoreDoesNotSelectAnUnmappedColor()
+        {
+            var displayer = CreateRadarDisplayer(Canvas);
+            var material = PrivateMember.GetField<Material>(displayer, "_radarMaterial");
+            displayer.SetRadar(new float[] { 0.1f, 0.2f, 0.3f, 0.8f, 0.5f, 0.6f, 1f }, 0f);
+
+            PrivateMember.GetField<MotionHandle>(displayer, "_fillColorHandle").TryComplete();
+            PrivateMember.GetField<MotionHandle>(displayer, "_outlineColorHandle").TryComplete();
+
+            var comparer = new ColorEqualityComparer(1e-4f);
+            Assert.That(material.GetColor("_FillColor"), Is.EqualTo(Color.cyan).Using(comparer));
+            Assert.That(material.GetColor("_OutlineColor"), Is.EqualTo(Color.red).Using(comparer));
+        }
+
         /// <summary>Checks that destroying the radar stops its value animations.</summary>
         /// <returns>The test coroutine.</returns>
         [UnityTest]
@@ -197,12 +216,21 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
             var song = SongWithChart("majtest-radar", "(120){4}1,2,3,4,5,6,7,8,1h[4:1],2-6[4:1],C,E");
             SetDeltaTime(0.25f);
 
+#if UNITY_EDITOR
+            // Exercise the Player path. The Editor tracker wraps UniTasks in a reusable promise.
+            var tracking = TaskTracker.IsTrackingSupported;
+            AddCleanup(() => TaskTracker.IsTrackingSupported = tracking);
+            TaskTracker.IsTrackingSupported = false;
+#endif
+            var start = ListManager.AllBackgroundTasks.Count;
             displayer.SetRadarFromSongDetail(song, ChartLevel.Master);
             yield return WaitUntil(() => song.MaidataRequestCount > 0 && PrivateMember.GetField<object?>(displayer, "_currentSongDetail") is null, 3f);
             yield return WaitUntil(() => ListManager.AllBackgroundTasks.TrueForAll(task => task.IsCompleted), 10f);
 
             Assert.That(song.MaidataRequestCount, Is.EqualTo(1));
-            Assert.That(ListManager.AllBackgroundTasks.TrueForAll(task => task.IsCompleted), Is.True);
+            Assert.That(ListManager.AllBackgroundTasks.Count, Is.EqualTo(start + 2));
+            var analysis = ListManager.AllBackgroundTasks[start + 1];
+            Assert.That(analysis.IsCompletedSuccessfully, Is.True, analysis.Exception?.ToString());
 
             // The estimate text animation is not bound to the displayer's lifetime, so it must finish before teardown.
             yield return new WaitForSecondsRealtime(0.8f);
@@ -279,7 +307,7 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
         /// <param name="acc">The achievement.</param>
         /// <param name="combo">The combo state.</param>
         /// <returns>The score.</returns>
-        private static MajNetSongScore Score(string name, float acc, MajdataPlay.Scenes.Game.ComboState combo = MajdataPlay.Scenes.Game.ComboState.None)
+        private static MajNetSongScore Score(string name, float acc, MajNetComboState combo = MajNetComboState.None)
         {
             return new MajNetSongScore
             {
@@ -295,15 +323,16 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
         {
             var displayer = CreateRankDisplayer(Canvas, 2);
             var endpoint = CreateEndpoint();
-            endpoint.RuntimeConfig.IsLoggedIn = true;
-            endpoint.RuntimeConfig.Username = "me";
+            var context = Online.GetContext(endpoint);
+            context.SetLoggedIn(true);
+            context.SetProfile(new UserProfile { Username = "me" }, null);
             PrivateMember.SetField(displayer, "_currentSongDetail", CreateOnlineSong("ranker", endpoint));
             var scores = new[]
             {
                 Score("low", 97.5f),
-                Score("top", 100.6543f, MajdataPlay.Scenes.Game.ComboState.APPlus),
+                Score("top", 100.6543f, MajNetComboState.APPlus),
                 Score("me", 90f),
-                Score("mid", 99f, MajdataPlay.Scenes.Game.ComboState.FC),
+                Score("mid", 99f, MajNetComboState.FC),
             };
 
             PrivateMember.Invoke(displayer, "DisplayRanker", (object)scores);
@@ -315,6 +344,50 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
             Assert.That(root.GetChild(0).Find("Rank").GetComponent<TextMeshProUGUI>().color, Is.EqualTo(Color.yellow));
             Assert.That(PrivateMember.GetField<TextMeshProUGUI>(displayer, "_rankDisplayer").text, Is.EqualTo("#4"));
             Assert.That(PrivateMember.GetField<GameObject>(displayer, "_loadingIndicator").activeSelf, Is.False);
+        }
+
+        /// <summary>Checks the personal rank for a player who is in the visible rows.</summary>
+        [Test]
+        public void Ranking_ShowsFirstPlaceInBothDisplays()
+        {
+            var displayer = CreateRankDisplayer(Canvas, 2);
+            var endpoint = CreateEndpoint();
+            var context = Online.GetContext(endpoint);
+            context.SetLoggedIn(true);
+            context.SetProfile(new UserProfile { Username = "me" }, null);
+            PrivateMember.SetField(displayer, "_currentSongDetail", CreateOnlineSong("ranker", endpoint));
+
+            var scores = new[] { Score("other", 98f), Score("me", 100f) };
+            PrivateMember.Invoke(displayer, "DisplayRanker", (object)scores);
+
+            var root = PrivateMember.GetField<GameObject>(displayer, "_rankerDisplayerListRoot").transform;
+            Assert.That(root.GetChild(0).Find("Username").GetComponent<TextMeshProUGUI>().text, Is.EqualTo("meNick"));
+            Assert.That(PrivateMember.GetField<TextMeshProUGUI>(displayer, "_rankDisplayer").text, Is.EqualTo("#1"));
+        }
+
+        /// <summary>Checks that a failed request or a missing difficulty finishes loading with the right message.</summary>
+        /// <param name="groups">The difficulty count, or a negative value for a missing response or array.</param>
+        /// <param name="expectedKey">The expected localization key.</param>
+        [TestCase(-2, "MAJTEXT_LIST_RANK_UNAVAILABLE")]
+        [TestCase(-1, "MAJTEXT_LIST_NO_PLAY_RECORD")]
+        [TestCase(3, "MAJTEXT_LIST_NO_PLAY_RECORD")]
+        [TestCase(7, "MAJTEXT_LIST_NO_PLAY_RECORD")]
+        public void Ranking_IncompleteResponseFinishesLoading(int groups, string expectedKey)
+        {
+            var displayer = CreateRankDisplayer(Canvas);
+            displayer.SetSongDetail(CreateOnlineSong("ranker"), ChartLevel.Master);
+            MajNetSongScoreInfo? response = groups == -2 ? null : new MajNetSongScoreInfo
+            {
+                Scores = groups < 0 ? null! : new MajNetSongScore[groups][],
+            };
+            PrivateMember.SetField(displayer, "_onlineScoreFetchTask", Task.FromResult(response));
+            PrivateMember.SetField(displayer, "_loadTimer", 1f);
+
+            PrivateMember.Invoke(displayer, "LateUpdate");
+
+            Assert.That(PrivateMember.GetField<GameObject>(displayer, "_loadingIndicator").activeSelf, Is.False);
+            Assert.That(PrivateMember.GetField<GameObject>(displayer, "_emptyIndicator").activeSelf, Is.True);
+            Assert.That(PrivateMember.GetField<TextMeshProUGUI>(displayer, "_emptyMessageDisplayer").text, Is.EqualTo(expectedKey));
         }
 
         /// <summary>Checks that an empty ranking shows the empty state.</summary>
@@ -335,11 +408,11 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
         {
             var displayer = CreateRankDisplayer(Canvas);
 
-            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajdataPlay.Scenes.Game.ComboState.APPlus), Is.EqualTo("<color=#FF8000>AP<sup>+</sup></color>"));
-            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajdataPlay.Scenes.Game.ComboState.FCPlus), Is.EqualTo("<color=#0080FF>FC<sup>+</sup></color>"));
-            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajdataPlay.Scenes.Game.ComboState.AP), Is.EqualTo("<color=#FF8000>AP</color>"));
-            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajdataPlay.Scenes.Game.ComboState.FC), Is.EqualTo("<color=#0080FF>FC</color>"));
-            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajdataPlay.Scenes.Game.ComboState.None), Is.Empty);
+            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajNetComboState.APPlus), Is.EqualTo("<color=#FF8000>AP<sup>+</sup></color>"));
+            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajNetComboState.FCPlus), Is.EqualTo("<color=#0080FF>FC<sup>+</sup></color>"));
+            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajNetComboState.AP), Is.EqualTo("<color=#FF8000>AP</color>"));
+            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajNetComboState.FC), Is.EqualTo("<color=#0080FF>FC</color>"));
+            Assert.That(PrivateMember.Invoke<string>(displayer, "CombostateToStr", MajNetComboState.None), Is.Empty);
         }
 
         /// <summary>Checks that the empty message follows language changes.</summary>

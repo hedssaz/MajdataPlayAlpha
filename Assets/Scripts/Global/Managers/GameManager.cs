@@ -415,6 +415,7 @@ namespace MajdataPlay
             if (MajEnv.Mode != RunningMode.View)
             {
                 var fullScreen = SystemSettings.Rendering.FullScreen;
+                var exclusiveFullScreen = SystemSettings.Rendering.ExclusiveFullScreen;
 #if UNITY_STANDALONE_OSX
                 Screen.fullScreen = fullScreen;
                 Screen.fullScreenMode = fullScreen
@@ -422,7 +423,9 @@ namespace MajdataPlay
                     : FullScreenMode.Windowed;
 #else
                 Screen.fullScreen = fullScreen;
-                Screen.fullScreenMode = FullScreenMode.ExclusiveFullScreen;
+                Screen.fullScreenMode = fullScreen
+                    ? exclusiveFullScreen ? FullScreenMode.ExclusiveFullScreen : FullScreenMode.FullScreenWindow
+                    : FullScreenMode.Windowed;
 #endif
 
                 var resolution = SystemSettings.Rendering.Resolution.ToLower();
@@ -461,6 +464,7 @@ namespace MajdataPlay
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             MajAndroidDisplayResolution.Tick();
+            Recorder.OnLateUpdate();
 #endif
             ChangeTimerIfRequested();
             ChartImporter.OnUpdate();
@@ -559,7 +563,14 @@ namespace MajdataPlay
         private void OnApplicationPause(bool pause)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (!pause) MajAndroidDisplayResolution.RequestRefresh();
+            if (pause && Recorder.IsRecording)
+            {
+                Recorder.StopRecord();
+            }
+            else if (!pause)
+            {
+                MajAndroidDisplayResolution.RequestRefresh();
+            }
 #endif
             if (OnAppPause is not null)
             {

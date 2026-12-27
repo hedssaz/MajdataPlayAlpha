@@ -23,6 +23,9 @@ namespace MajdataPlay
         DummyTouchPanelRenderer _dummyTouchPanelRenderer;
         DummyLedRenderer _dummyLedRenderer;
 
+        /// <summary>Owns a single dynamic mesh for all screen and mouse contacts.</summary>
+        private TouchRadiusOverlay? _touchRadiusOverlay;
+
         MajScenes _lastScene = MajScenes.Init;
         MajScenes _currentScene = MajScenes.Init;
         Task _onlineHeartbeatTask = Task.CompletedTask;
@@ -50,10 +53,11 @@ namespace MajdataPlay
         //}
         void Update()
         {
+            var gameplayInput = default(UiInputFrame);
             Profiler.BeginSample("GameUpdater.PreUpdate");
             try
             {
-                OnPreUpdate();
+                gameplayInput = OnPreUpdate();
             }
             catch(Exception e)
             {
@@ -63,7 +67,7 @@ namespace MajdataPlay
             Profiler.BeginSample("GameUpdater.Update");
             try
             {
-                OnUpdate();
+                OnUpdate(gameplayInput);
             }
             catch (Exception e)
             {
@@ -71,32 +75,40 @@ namespace MajdataPlay
             }
             Profiler.EndSample();
         }
+        /// <summary>Samples devices and dispatches menus before updating the rest of the frame.</summary>
+        /// <returns>The Game publication deferred until notes have updated, or an empty frame.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        void OnPreUpdate()
+        private UiInputFrame OnPreUpdate()
         {
-            // Time Update
-            MajTimeline.OnPreUpdate();
-            var game = SceneSwitcher.CurrentScene == MajScenes.Game ? Majdata<GamePlayManager>.Instance : null;
-            // Input remapping and rendering must sample the same song time.
-            game?.AudioTimeUpdate();
+            var timeProvider = MajTimeline.TimeProvider;
+            var frameInputTicks = MajTimeline.OnPreUpdate();
+            var sceneBeforeInput = SceneSwitcher.CurrentScene;
+            if (sceneBeforeInput == MajScenes.Game)
+            {
+                // Input remapping and rendering must sample the same song time.
+                Majdata<GamePlayManager>.Instance?.AudioTimeUpdate(timeProvider, frameInputTicks);
+            }
             InputManager.OnPreUpdate();
+            var inputCutoffTicks = InputClock.Now;
             _dummyTouchPanelRenderer.OnPreUpdate();
-            try
+            var currentScene = SceneSwitcher.CurrentScene;
+            var uiFrame = sceneBeforeInput == currentScene ? InputManager.CurrentUiFrame : default;
+            if (currentScene == MajScenes.Game)
             {
-                switch (SceneSwitcher.CurrentScene)
-                {
-                    case MajScenes.Game:
-                        game?.OnPreUpdate();
-                        break;
-                }
+                Majdata<GamePlayManager>.Instance?.OnPreUpdate(inputCutoffTicks);
+                return uiFrame;
             }
-            catch (Exception e)
+            if (uiFrame.IsValid)
             {
-                MajDebug.LogException(e);
+                UiInputRouter.Dispatch(uiFrame);
             }
+            return default;
         }
+
+        /// <summary>Runs gameplay and then delivers its input to the active root.</summary>
+        /// <param name="gameplayInput">The frame captured before note judgment.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        void OnUpdate()
+        private void OnUpdate(in UiInputFrame gameplayInput)
         {
             try
             {
@@ -127,6 +139,10 @@ namespace MajdataPlay
                 {
                     case MajScenes.Game:
                         Majdata<GamePlayManager>.Instance?.OnUpdate();
+                        if (gameplayInput.IsValid && SceneSwitcher.CurrentScene == MajScenes.Game)
+                        {
+                            UiInputRouter.Dispatch(gameplayInput);
+                        }
                         break;
                 }
             }
@@ -135,6 +151,29 @@ namespace MajdataPlay
                 MajDebug.LogException(e);
             }
         }
+        /// <summary>Creates the overlay only after a visible contact and reuses it across scenes.</summary>
+        private void UpdateTouchRadii()
+        {
+            var samples = TouchRadiusFrame.Samples;
+            if (samples.IsEmpty)
+            {
+                _touchRadiusOverlay?.Hide();
+                return;
+            }
+            if (_touchRadiusOverlay == null)
+            {
+                var overlay = new GameObject(nameof(TouchRadiusOverlay));
+                overlay.transform.SetParent(Transform, false);
+                _touchRadiusOverlay = overlay.AddComponent<TouchRadiusOverlay>();
+            }
+            _touchRadiusOverlay.Draw(samples);
+        }
+
+        private void OnDisable()
+        {
+            _touchRadiusOverlay?.Hide();
+        }
+
         void LateUpdate()
         {
             Profiler.BeginSample("GameUpdater.LateUpdate");
@@ -148,12 +187,17 @@ namespace MajdataPlay
                 }
                 CabinetLed.OnLateUpdate();
                 _dummyLedRenderer.OnLateUpdate();
+                UpdateTouchRadii();
             }
             catch (Exception e)
             {
                 MajDebug.LogException(e);
             }
-            Profiler.EndSample();
+            finally
+            {
+                UiInputFrameClock.OnLateUpdate();
+                Profiler.EndSample();
+            }
         }
     }
 }

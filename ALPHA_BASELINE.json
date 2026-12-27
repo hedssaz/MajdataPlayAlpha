@@ -1,11 +1,11 @@
 {
   "project": "MajdataPlayAlpha",
   "upstream": "https://github.com/TeamMajdata/MajdataPlay",
-  "tag": "2.1.2",
-  "commit": "f78259247445ca30caf69b6244384f21247339d4",
+  "tag": "2.1.5",
+  "commit": "d2189b0ee67413db09ff0cf4e451f984aed538d6",
   "unity": "6000.3.17f1",
   "stage": 1,
-  "version": "0.6.2 (2.1.2)",
+  "version": "0.6.2 (2.1.5)",
   "features": [
     "SV",
     "COLOR",

@@ -19,6 +19,7 @@ namespace MajdataPlay.Alpha
 
         internal AlphaNoiseAudio(AudioSampleWrap music)
         {
+            if (music is PreRollAudioSample preRoll) music = preRoll.Playback;
             if (music is UnityAudioSample unityMusic)
             {
                 source = unityMusic.NoiseFilterSource;

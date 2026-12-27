@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
+using MajdataPlay.Behaviours.UI;
 using MajdataPlay.Rendering;
 using MajdataPlay.Scenes.Game.Notes.Skins;
 using NUnit.Framework;
@@ -167,6 +168,29 @@ namespace MajdataPlay.Tests.Game.Global.PlayMode
             });
         }
 
+        /// <summary>Checks that the initial fade remains visible after loading behind a closed mask.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator CoveredButtons_FadeInAfterRevealUnlessHidden()
+        {
+            _switcher.FadeIn();
+            yield return new WaitForSeconds(0.2f);
+            var shown = _objects.Add<ButtonAnimation>("Shown");
+            var hidden = _objects.Add<ButtonAnimation>("Hidden");
+            hidden.SetActive(false);
+
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(shown.GetComponent<CanvasGroup>().alpha, Is.Zero);
+            Assert.That(shown.transform.localScale, Is.EqualTo(Vector3.zero));
+
+            _switcher.FadeOut();
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(shown.GetComponent<CanvasGroup>().alpha, Is.EqualTo(1f));
+            Assert.That(shown.transform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(hidden.GetComponent<CanvasGroup>().alpha, Is.Zero);
+            Assert.That(hidden.transform.localScale, Is.EqualTo(Vector3.zero));
+        }
+
         /// <summary>Checks the fire-and-forget transitions and that a transition to the current state applies it without animating.</summary>
         /// <returns>The test coroutine.</returns>
         [UnityTest]
@@ -222,7 +246,7 @@ namespace MajdataPlay.Tests.Game.Global.PlayMode
         [UnityTest]
         public IEnumerator UnitySceneChange_UpdatesScenesAndNotifies()
         {
-            var created = SceneManager.CreateScene("Title");
+            var created = SceneManager.CreateScene("Practice");
             (MajScenes NewScene, MajScenes OldScene)? received = null;
             EventHandler<(MajScenes NewScene, MajScenes OldScene)> handler = (_, args) => received = args;
             SceneSwitcher.OnSceneChanged += handler;
@@ -231,12 +255,12 @@ namespace MajdataPlay.Tests.Game.Global.PlayMode
             {
                 PrivateMember.Invoke(_switcher, "OnUnitySceneChanged", SceneManager.GetActiveScene(), created);
 
-                Assert.That(SceneSwitcher.CurrentScene, Is.EqualTo(MajScenes.Title));
+                Assert.That(SceneSwitcher.CurrentScene, Is.EqualTo(MajScenes.Practice));
                 Assert.That(SceneSwitcher.LastScene, Is.EqualTo(MajScenes.List));
-                Assert.That(received, Is.EqualTo((MajScenes.Title, MajScenes.List)));
+                Assert.That(received, Is.EqualTo((MajScenes.Practice, MajScenes.List)));
 
                 PrivateMember.Invoke(_switcher, "OnUnitySceneChanged", created, SceneManager.GetActiveScene());
-                Assert.That(SceneSwitcher.CurrentScene, Is.EqualTo(MajScenes.Title), "unknown scene names keep the current scene");
+                Assert.That(SceneSwitcher.CurrentScene, Is.EqualTo(MajScenes.Practice), "unknown scene names keep the current scene");
             }
             finally
             {
