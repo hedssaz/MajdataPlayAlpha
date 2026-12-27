@@ -19,7 +19,7 @@ unity="${UNITY:-$hub/$version/Unity.app/Contents/MacOS/Unity}"
 echo "Unity: $unity"
 
 mkdir -p "$work/Packages"
-rsync -a --delete --exclude '/Assets/Tests*' --exclude MajRenderPipeline/Library/ --exclude /Assets/Plugins/SkiaLibraries --exclude /Assets/Plugins/SkiaLibraries.meta \
+rsync -a --delete --exclude '/Assets/Tests*' --exclude /Assets/Plugins/SkiaLibraries --exclude /Assets/Plugins/SkiaLibraries.meta \
     "$root/Assets" "$root/ProjectSettings" "$root/ThirdParty" "$work/"
 
 # Packages: built-in modules that the editor does not have and the Linux toolchains are left out;
@@ -46,16 +46,7 @@ if not target.exists() or target.read_text() != text:
     target.write_text(text)
 PY
 
-# The shader library of the render pipeline is not in this repository.
-shaders=Assets/Plugins/MajdataPlay/Rendering/RenderPipelines/MajRenderPipeline/Library
-mkdir -p "$work/$shaders"
-if [[ -d "$root/$shaders" ]]; then
-    rsync -a --delete "$root/$shaders/" "$work/$shaders/"
-else
-    rsync -a "$root/MacOS/ShaderLibrary/" "$work/$shaders/"
-fi
-
-# Neither are the libraries of ThirdParty/SkiaForUnity; they are NuGet packages.
+# The libraries of ThirdParty/SkiaForUnity are not in this repository; they are NuGet packages.
 libraries="$work/Assets/Plugins/SkiaLibraries"
 mkdir -p "$libraries"
 fetch() { # <package> <version> <path in the package>
