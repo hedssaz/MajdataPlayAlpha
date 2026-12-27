@@ -151,6 +151,27 @@ namespace MajdataPlay.Scenes.Game
             _videoPlayer.Pause();
         }
 
+        /// <summary>Shows the frame of a position and stays paused there.</summary>
+        /// <param name="time">The position in the video in seconds.</param>
+        public void SeekPausedVideo(float time)
+        {
+            if (_usePictureAsBackground || !_videoPlayer.IsSeekable || time >= _videoPlayer.LengthSeconds)
+            {
+                return;
+            }
+            _videoPlayer.Pause();
+            _videoPlayer.TimeSeconds = time;
+        }
+
+        /// <summary>Continues a paused video from where it is.</summary>
+        public void ResumeVideo()
+        {
+            if (!_usePictureAsBackground && _videoPlayer.State is (VideoPlaybackState.Paused or VideoPlaybackState.Seeking))
+            {
+                _videoPlayer.Play();
+            }
+        }
+
         public void StopVideo()
         {
             if (_usePictureAsBackground)

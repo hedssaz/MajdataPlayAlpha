@@ -923,6 +923,14 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             _answerTrack?.Stop();
         }
 
+        /// <summary>Stops the sound that plays for as long as a TouchHold is pressed; the note starts it again.</summary>
+        internal void StopLongSounds()
+        {
+            _noteSFXPlaybackRequests[TOUCHHOLD] = false;
+            _isTouchHoldRiserPlaying = false;
+            _noteSFXs[TOUCHHOLD].Stop();
+        }
+
         /// <summary>Seeks the answer track to the music's source position.</summary>
         /// <param name="musicSec">The music position in source seconds.</param>
         /// <param name="playbackSpeed">The current playback speed.</param>
