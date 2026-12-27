@@ -5,6 +5,7 @@ using MajdataPlay.Editor;
 using MajdataPlay.Extensions;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Controllers;
 using MajdataPlay.Scenes.Game.Notes.Slide;
 using MajdataPlay.Settings;
@@ -192,6 +193,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
         protected SlideOK? SlideOK;
 
+        /// <summary>The seconds after the arrival of the star until an unfinished slide ends.</summary>
+        protected float TooLateSec => Rules.SlideWindow && !IsMine
+            ? (float)JudgeProfiles.SlideFinish[3]
+            : SLIDE_JUDGE_GOOD_AREA_MSEC / 1000;
+
         protected float LastWaitTimeSec;
 
         [ReadOnlyField, SerializeField]
@@ -290,6 +296,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         protected virtual SensorCheckResult SensorCheck()
         {
+            ClaimAreas();
             if (AutoplayMode == AutoplayModeOption.Enable || !IsCheckable)
             {
                 return default;
@@ -316,48 +323,27 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 {
                     var queue = queueMemory.Span;
                     ref var first = ref queue[0];
-                    ref SlideArea second = ref Unsafe.NullRef<SlideArea>();
-                    var fAreas = first.IncludedAreas;
+                    CheckArea(ref first);
 
-                    if (queue.Length >= 2)
+                    // Check the areas after it, as far as the ones before them can be skipped
+
+                    var reached = -1;
+                    var last = Math.Min(queue.Length - 1, first.On ? Math.Max(1, Rules.SlideAreasAhead) : Rules.SlideAreasAhead);
+                    for (var i = 1; i <= last && (queue[i - 1].IsSkippable || queue[i - 1].On); i++)
                     {
-                        second = ref queue[1];
+                        CheckArea(ref queue[i]);
+                        if (queue[i].On)
+                        {
+                            reached = i;
+                            break;
+                        }
                     }
-
-                    for (var i = 0; i < fAreas.Length; i++)
+                    if (reached > 0)
                     {
-                        var area = fAreas[i];
-                        var sensorState = NoteManager.GetSensorStatusInThisFrame(area);
-                        first.Check(area, sensorState);
-                    }
-
-                    // Check the second area
-
-                    if (!Unsafe.IsNullRef(ref second) && (first.IsSkippable || first.On))
-                    {
-                        var sAreas = second.IncludedAreas;
-
-                        for (var i = 0; i < sAreas.Length; i++)
-                        {
-                            var area = sAreas[i];
-                            var sensorState = NoteManager.GetSensorStatusInThisFrame(area);
-                            second.Check(area, sensorState);
-                        }
-
-                        if (second.IsFinished)
-                        {
-                            queueMemory = queueMemory.Slice(2);
-                            _lastTriggerAreas[x] = second;
-                            isAnyAreaTriggered = true;
-                            continue;
-                        }
-                        else if (second.On)
-                        {
-                            queueMemory = queueMemory.Slice(1);
-                            _lastTriggerAreas[x] = second;
-                            isAnyAreaTriggered = true;
-                            continue;
-                        }
+                        _lastTriggerAreas[x] = queue[reached];
+                        isAnyAreaTriggered = true;
+                        queueMemory = queueMemory.Slice(queue[reached].IsFinished ? reached + 1 : reached);
+                        continue;
                     }
 
                     // Finally check the first area
@@ -382,6 +368,64 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 LastTriggerAreas = _lastTriggerAreas
             };
         }
+
+        void CheckArea(ref SlideArea slideArea)
+        {
+            var areas = slideArea.IncludedAreas;
+            for (var i = 0; i < areas.Length; i++)
+            {
+                var arcadeState = NoteManager.GetSensorStatusInThisFrame(areas[i], true);
+                // Mines keep the arcade areas.
+                var state = IsMine ? arcadeState : NoteManager.GetSensorStatusInThisFrame(areas[i]);
+                slideArea.Check(areas[i], state, arcadeState);
+            }
+        }
+
+        /// <summary>Keeps a finger that starts or traces the slide from pressing the notes beside it.</summary>
+        void ClaimAreas()
+        {
+            // The finger can be there before the slide starts to count, like for a tap at its head.
+            if (!Rules.HasWideAreas || IsMine || IsEnded || !IsInited ||
+                !IsCheckable && (ThisFrameSec < Timing - TAP_JUDGE_GOOD_AREA_MSEC / 1000 || ConnectInfo is { IsConnSlide: true, IsGroupPartHead: false }))
+            {
+                return;
+            }
+            foreach (var queue in JudgeQueues)
+            {
+                for (var i = 0; i < Math.Min(queue.Length, 2); i++)
+                {
+                    foreach (var area in queue.Span[i].IncludedAreas)
+                    {
+                        NoteManager.ClaimSlideArea(area);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Gets the better one of the arcade grade and the grade of the lenient rules.</summary>
+        /// <param name="arcadeGrade">The arcade grade.</param>
+        /// <param name="currentSec">The time when the last area was reached.</param>
+        JudgeGrade UseLenientGrade(JudgeGrade arcadeGrade, float currentSec)
+        {
+            if (IsMine || !(Rules.SlideWindow || Rules.SlideDistance))
+            {
+                return arcadeGrade;
+            }
+            currentSec -= USERSETTING_JUDGE_OFFSET_SEC;
+            var value = LenientGrades.Slide(currentSec - ArriveTiming, GetStarDistance(currentSec), Rules);
+            return LenientGrades.Better(arcadeGrade, LenientGrades.ToGrade(value, JudgeDiff < 0));
+        }
+
+        /// <summary>Gets the distance that the star has to go from a time on, in ring radii.</summary>
+        protected virtual float GetStarDistance(float seconds) =>
+            Length > 0 ? PathLength * Mathf.Clamp01((ArriveTiming - seconds) / Length) : 0;
+
+        /// <summary>Gets the length of the path that is not traced yet, in ring radii.</summary>
+        protected virtual float GetUntracedDistance() =>
+            JudgeQueueLength > 0 ? PathLength * Mathf.Clamp01(QueueRemaining / (float)JudgeQueueLength) : 0;
+
+        /// <summary>The length of the path of the star in ring radii.</summary>
+        protected abstract float PathLength { get; }
 
         [Il2CppSetOption(Option.NullChecks, false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -419,6 +463,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 <= SLIDE_JUDGE_SEG_3RD_GREAT_MSEC => isFast ? JudgeGrade.FastGreat3rd : JudgeGrade.LateGreat3rd,
                 _ => isFast ? JudgeGrade.FastGood : JudgeGrade.LateGood
             };
+            result = UseLenientGrade(result, currentSec);
 
             //MajDebug.Log($"Slide diff : {MathF.Round(diffMSec, 2)} ms");
             ConvertJudgeGrade(ref result);
@@ -491,7 +536,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
 
             //MajDebug.Log($"Slide diff : {MathF.Round(diffMSec, 2)} ms");
-            JudgeResult = judge;
+            JudgeResult = UseLenientGrade(judge, currentSec);
             IsJudged = true;
 
             var remainingStartTime = ThisFrameSec - ConnectInfo.StartTiming;
@@ -667,7 +712,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 End();
                 return;
             }
-            else if (QueueRemaining == 1)
+            else if (QueueRemaining == 1 ||
+                     (Rules.SlideDistance && !IsMine && GetUntracedDistance() < JudgeProfiles.SlideUnfinishedGoodDistance))
             {
                 JudgeResult = JudgeGrade.LateGood;
             }

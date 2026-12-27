@@ -2,6 +2,7 @@ using MajdataPlay.Buffers;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.Editor;
 using MajdataPlay.Numerics;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Slide;
 using MajdataPlay.Scenes.Game.Utils;
 using MajdataPlay.Settings;
@@ -155,11 +156,40 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 }
             }
         }
+        // A slide of several parts has one star, so the parts before also count.
+        protected override float GetStarDistance(float seconds) =>
+            base.GetStarDistance(seconds) + (Parent is SingleSlideBase parent ? parent.GetStarDistance(seconds) : 0);
+
+        protected override float GetUntracedDistance()
+        {
+            var distance = QueueRemaining == 0 ? 0 : PathLength;
+            if (JudgeQueueLength > 1 && QueueRemaining > 0)
+            {
+                // The first and the last area are the ends of the path.
+                var passed = JudgeQueueLength - QueueRemaining - 1;
+                distance *= Mathf.Clamp01(1 - passed / (JudgeQueueLength - 1f));
+            }
+            return distance + (Parent is SingleSlideBase parent ? parent.GetUntracedDistance() : 0);
+        }
+
+        protected override float PathLength
+        {
+            get
+            {
+                var length = 0f;
+                for (var i = 1; i < StarPositions.Count; i++)
+                {
+                    length += Vector3.Distance(StarPositions[i - 1], StarPositions[i]);
+                }
+                return length / JudgeProfiles.Ring;
+            }
+        }
+
         protected void SlideCheck()
         {
             var thisFrameSec = ThisFrameSec;
             var startTiming = thisFrameSec - Timing;
-            var tooLateTiming = StartTiming + _length + (SLIDE_JUDGE_GOOD_AREA_MSEC / 1000) + MathF.Min(USERSETTING_JUDGE_OFFSET_SEC, 0);
+            var tooLateTiming = StartTiming + _length + TooLateSec + MathF.Min(USERSETTING_JUDGE_OFFSET_SEC, 0);
             var isTooLate = thisFrameSec - tooLateTiming > 0;
 
             if (!IsCheckable)

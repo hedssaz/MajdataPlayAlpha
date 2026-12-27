@@ -5,6 +5,7 @@ using MajdataPlay.Editor;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
 using MajdataPlay.Scenes.Game.Buffers;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Settings;
 using MajdataPlay.UnsafeKit;
 using MajdataPlay.Utils;
@@ -100,6 +101,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         void Awake()
         {
             Majdata<NoteManager>.Instance = this;
+            InitRules();
 
             Array.Fill(_btnStatusInNextFrame, SwitchStatus.Off);
             Array.Fill(_btnStatusInThisFrame, SwitchStatus.Off);
@@ -154,8 +156,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 }
                 else
                 {
-                    if (!_frameClicks.IsSameFrame(in clicks) &&
-                        (!_inputCleared || !_discardedClicks.IsSameFrame(in clicks)))
+                    var isNewInput = !_frameClicks.IsSameFrame(in clicks) &&
+                        (!_inputCleared || !_discardedClicks.IsSameFrame(in clicks));
+                    if (isNewInput)
                     {
                         _frameClicks = clicks;
                         _inputCleared = false;
@@ -163,12 +166,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                         Array.Clear(_sensorClickCursors, 0, _sensorClickCursors.Length);
                     }
                     GameIOUpdate();
+                    UpdateTouchPresses(isNewInput);
                 }
                 _tapUpdater.OnPreUpdate();
                 _holdUpdater.OnPreUpdate();
                 _slideUpdater.OnPreUpdate();
                 _touchUpdater.OnPreUpdate();
                 _touchHoldUpdater.OnPreUpdate();
+                // The notes used the presses inside their arcade areas, the others are left for the notes beside them.
+                _touchPresses?.Assign(NoteTimeProvider?.ThisFrameSec ?? 0);
                 _eachLineUpdater.OnPreUpdate();
 #if UNITY_EDITOR || DEBUG
                 _preUpdateElapsedMs = 0;
@@ -321,6 +327,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             Array.Fill(_sensorStatusInNextFrame, SwitchStatus.Off);
             Array.Fill(_sensorStatusInThisFrame, SwitchStatus.Off);
             Array.Fill(_sensorStatusInPreviousFrame, SwitchStatus.Off);
+            _touchPresses?.Reset();
             _discardedClicks = InputManager.ClicksInThisFrame;
             _inputCleared = true;
             Array.Fill(_noteCurrentIndex, 0);
@@ -329,6 +336,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         }
         public void ResetCounter()
         {
+            _touchPresses?.Reset();
             Array.Clear(_alphaDCurrentIndex, 0, 8);
             for (var i = 0; i < 8; i++)
             {
@@ -356,6 +364,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         /// <returns>Whether the click can be judged.</returns>
         bool TryGetClickJudgeTime(long ticks, float fallbackSec, float inputOffsetSec, in Range<float>? judgeWindow, out float seconds)
         {
+            _usedClickTicks = ticks;
             if (!TryGetPressTime(ticks, out seconds))
             {
                 seconds = fallbackSec - inputOffsetSec;
@@ -506,6 +515,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         public void NextNote(in TapQueueInfo queueInfo)
         {
             var keyIndex = queueInfo.KeyIndex - 1;
+            if (keyIndex.InRange(0, 15)) _touchPresses?.OnJudged(keyIndex);
             if (keyIndex >= 8 && keyIndex < 16) { _alphaDCurrentIndex[keyIndex - 8]++; return; }
             if (!keyIndex.InRange(0, 7))
             {
@@ -523,6 +533,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             {
                 return;
             }
+            _touchPresses?.OnJudged(NoteZone.FromTouch(sensorPos));
             var pos = (int)sensorPos;
             ref var currentIndex = ref _touchCurrentIndex[pos];
 
@@ -656,7 +667,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool CheckSensorStatusInThisFrame(SensorArea? area, SwitchStatus targetState)
+        public bool CheckSensorStatusInThisFrame(SensorArea? area, SwitchStatus targetState, bool onlyArcadeArea = false)
         {
             if (area is null)
             {
@@ -669,10 +680,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 return default;
             }
 
-            return AlphaSensorState(area.Value, _sensorStatusInThisFrame, _btnStatusInThisFrame) == targetState;
+            return GetSensorStatusInThisFrame(area, onlyArcadeArea) == targetState;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool CheckButtonStatusInThisFrame(ButtonZone? zone, SwitchStatus targetState)
+        public bool CheckButtonStatusInThisFrame(ButtonZone? zone, SwitchStatus targetState, bool onlyArcadeArea = false)
         {
             if (zone is null)
             {
@@ -685,7 +696,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 return default;
             }
 
-            return AlphaButtonState(zone.Value, _btnStatusInThisFrame) == targetState;
+            var isWidePressed = !onlyArcadeArea &&
+                IsWidePressed(_alphaDHead > 0 ? NoteZone.FromKeyIndex(_alphaDHead + 8) : (int)zone.Value);
+            return (isWidePressed ? SwitchStatus.On : AlphaButtonState(zone.Value, _btnStatusInThisFrame)) == targetState;
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool CheckButtonStatusInPreviousFrame(ButtonZone? zone, SwitchStatus targetState)
@@ -752,7 +765,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             return AlphaButtonState(zone.Value, _btnStatusInPreviousFrame);
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public SwitchStatus GetSensorStatusInThisFrame(SensorArea? area)
+        public SwitchStatus GetSensorStatusInThisFrame(SensorArea? area, bool onlyArcadeArea = false)
         {
             if (area is null)
             {
@@ -765,7 +778,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 return default;
             }
 
-            return AlphaSensorState(area.Value, _sensorStatusInThisFrame, _btnStatusInThisFrame);
+            return !onlyArcadeArea && IsWidePressed(NoteZone.FromTouch(area.Value))
+                ? SwitchStatus.On
+                : AlphaSensorState(area.Value, _sensorStatusInThisFrame, _btnStatusInThisFrame);
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public SwitchStatus GetSensorStatusInPreviousFrame(SensorArea? area)

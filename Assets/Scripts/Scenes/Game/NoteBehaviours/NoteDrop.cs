@@ -1,6 +1,7 @@
 using MajdataPlay.Editor;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Controllers;
 using MajdataPlay.Settings;
 using System;
@@ -160,6 +161,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
         protected ObjectCounter ObjectCounter;
         protected NoteManager NoteManager;
+        /// <summary>What the judge profile of the song allows.</summary>
+        protected JudgeRules Rules = JudgeProfiles.Arcade;
         protected NoteEffectManager EffectManager;
         protected NoteAudioManager AudioEffMana;
         protected UserSetting UserSettings;
@@ -216,6 +219,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             Randomizer = new();
             ObjectCounter = Majdata<ObjectCounter>.Instance!;
             NoteManager = Majdata<NoteManager>.Instance!;
+            Rules = NoteManager != null ? NoteManager.Rules : JudgeProfiles.Arcade;
             EffectManager = Majdata<NoteEffectManager>.Instance!;
             AudioEffMana = Majdata<NoteAudioManager>.Instance!;
 

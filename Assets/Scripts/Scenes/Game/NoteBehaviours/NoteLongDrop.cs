@@ -4,6 +4,8 @@ using MajdataPlay.Editor;
 using MajdataPlay.Extensions;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
+using MajdataPlay.Scenes.Game.Judging;
+using MajdataPlay.Settings;
 using UnityEngine;
 #nullable enable
 namespace MajdataPlay.Scenes.Game.Notes.Behaviours
@@ -79,6 +81,46 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 NoteManager.ReportHoldInput(SensorPos, button);
             }
+            if (IsJudged)
+            {
+                NoteManager.ClaimHold(TouchZone);
+            }
+        }
+
+        /// <summary>The zone of a hold for the presses beside the arcade areas.</summary>
+        protected virtual int TouchZone => NoteZone.FromTouch(SensorPos);
+
+        /// <summary>Whether short releases of a hold do not count.</summary>
+        protected bool ForgivesReleases => Rules.HoldReleases && !IsMine && AutoplayMode == AutoplayModeOption.Disable;
+        HoldReleaseMeter _releases;
+
+        protected void ResetReleases() => _releases = default;
+
+        /// <summary>Counts the time without contact between the head and the end.</summary>
+        protected void MeasureRelease(bool isPressed)
+        {
+            if (ForgivesReleases && IsJudged && NoteController.IsStart && ThisFrameSec >= JudgeTimingWithOffset)
+            {
+                _releases.Add(isPressed, MajTimeline.DeltaTime, this is TouchHoldDrop);
+            }
+        }
+
+        /// <summary>Gets the better one of the arcade grade and the grade that forgives short releases.</summary>
+        /// <param name="headGrade">The grade of the head.</param>
+        /// <param name="arcadeGrade">The arcade grade of the whole hold.</param>
+        protected JudgeGrade ForgiveReleases(JudgeGrade headGrade, JudgeGrade arcadeGrade)
+        {
+            if (!ForgivesReleases || headGrade.IsMissOrTooFast())
+            {
+                return arcadeGrade;
+            }
+            var isTouch = this is TouchHoldDrop;
+            var error = IsEX ? 0 : JudgeDiff / 1000d;
+            // An early press on a touch hold is always Critical, up to and including the limit.
+            var head = isTouch && error < 0 ? 0
+                : LenientGrades.Interpolate(error, isTouch ? JudgeProfiles.TouchWindow : JudgeProfiles.TapWindow);
+            var value = LenientGrades.Hold(head, _releases.Finish(isTouch), Length, isTouch);
+            return LenientGrades.Better(arcadeGrade, LenientGrades.ToGrade(value, error < 0));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

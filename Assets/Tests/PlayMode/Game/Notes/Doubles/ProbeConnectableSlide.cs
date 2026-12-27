@@ -11,6 +11,8 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode.Doubles
     /// </summary>
     internal sealed class ProbeConnectableSlide : SlideBase, IConnectableSlide
     {
+        protected override float PathLength => 1f;
+
         /// <summary>Gets the rotation of the star at the end of this slide.</summary>
         public Quaternion FinalStarAngle => Quaternion.identity;
 

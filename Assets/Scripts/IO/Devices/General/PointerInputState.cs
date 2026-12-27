@@ -23,9 +23,13 @@ namespace MajdataPlay.IO
         readonly List<int> _removedPointers = new(32);
         /// <summary>The pointers that began in <see cref="InputManager.GameplayExcludedArea"/>.</summary>
         readonly HashSet<int> _ignoredPointers = new();
+        readonly List<PointerContact> _contacts = new();
 
         public ReadOnlySpan<int> ButtonClickedCount => _buttonClickedCount;
         public ReadOnlySpan<int> SensorClickedCount => _sensorClickedCount;
+
+        /// <summary>Gets the pointers of the current frame, except the ignored ones.</summary>
+        public IReadOnlyList<PointerContact> Contacts => _contacts;
 
         /// <summary>Gets the current frame's individual clicks for an outer button, ordered by timestamp.</summary>
         /// <param name="index">The physical button index from zero through seven.</param>
@@ -79,6 +83,7 @@ namespace MajdataPlay.IO
                 clicks?.Clear();
             }
             _seenPointers.Clear();
+            _contacts.Clear();
         }
 
         public void AddPointer(int id, Vector3 position, float radius, bool ended, Camera camera)
@@ -98,12 +103,23 @@ namespace MajdataPlay.IO
                 _positions[id] = 0UL;
                 return;
             }
-            _positions.TryGetValue(id, out var previous);
+            var hasBegun = !_positions.TryGetValue(id, out var previous);
             var current = 0UL;
             var sensorOnly = (previous & (1UL << 63)) != 0;
             ScreenTouchMapper.PositionToSensorState(_sensorStates, _buttonStates, camera,
                 position, radius, ref current, ref sensorOnly);
-            CountClicks(previous, current, ScreenTouchMapper.UseOuterTouchAsSensor || sensorOnly, new Click(id, pressTicks));
+            var clicked = CountClicks(previous, current, ScreenTouchMapper.UseOuterTouchAsSensor || sensorOnly, new Click(id, pressTicks));
+            var isOnField = ScreenTouchMapper.TryGetFieldPosition(camera, position, out var fieldPosition);
+            _contacts.Add(new PointerContact
+            {
+                Id = id,
+                Position = fieldPosition,
+                IsOnField = isOnField,
+                HasBegun = hasBegun,
+                Ticks = pressTicks,
+                Areas = current,
+                ClickedAreas = clicked
+            });
 
             // Ended touches still contribute their final position for this frame.
             if (ended)
@@ -112,8 +128,11 @@ namespace MajdataPlay.IO
                 _positions[id] = current;
         }
 
-        void CountClicks(ulong previous, ulong current, bool sensorOnly, Click click)
+        /// <summary>Adds a click to every area that a pointer entered.</summary>
+        /// <returns>These areas, in the layout of the states.</returns>
+        ulong CountClicks(ulong previous, ulong current, bool sensorOnly, Click click)
         {
+            var clickedAreas = 0UL;
             for (var i = 0; i < _sensorClickedCount.Length; i++)
             {
                 var sensorBit = 1UL << (i + 12);
@@ -133,9 +152,10 @@ namespace MajdataPlay.IO
                     AddClick(ref _sensorClicks[i], click);
                     _sensorClickedCount[i]++;
                     _sensorPressTicks[i] = Earliest(_sensorPressTicks[i], click.Ticks);
+                    clickedAreas |= sensorBit;
                 }
             }
-            if (sensorOnly) return;
+            if (sensorOnly) return clickedAreas;
 
             for (var i = 0; i < _buttonClickedCount.Length; i++)
             {
@@ -146,8 +166,10 @@ namespace MajdataPlay.IO
                     AddClick(ref _buttonClicks[i], click);
                     _buttonClickedCount[i]++;
                     _buttonPressTicks[i] = Earliest(_buttonPressTicks[i], click.Ticks);
+                    clickedAreas |= buttonBit;
                 }
             }
+            return clickedAreas;
         }
 
         /// <summary>Adds the contact to its zone, keeping known times in ascending order.</summary>

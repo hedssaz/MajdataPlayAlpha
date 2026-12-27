@@ -4,6 +4,7 @@ using MajdataPlay.Game.Notes;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
 using MajdataPlay.Scenes.Game.Buffers;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Controllers;
 using MajdataPlay.Scenes.Game.Utils;
 using MajdataPlay.Settings;
@@ -15,7 +16,7 @@ using UnityEngine.Profiling;
 #nullable enable
 namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 {
-    internal sealed partial class TapDrop : NoteDrop, IDistanceProvider, INoteQueueMember<TapQueueInfo>, IPoolableNote<TapPoolingInfo, TapQueueInfo>, IMajComponent
+    internal sealed partial class TapDrop : NoteDrop, IDistanceProvider, INoteQueueMember<TapQueueInfo>, IPoolableNote<TapPoolingInfo, TapQueueInfo>, IMajComponent, ITouchTarget
     {
         public TapQueueInfo QueueInfo { get; set; } = TapQueueInfo.Default;
         public float RotateSpeed { get; set; } = 0f;
@@ -359,6 +360,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
             if (isTooLate)
             {
+                if (NoteManager.TryUseWaitingPress(NoteZone.FromKeyIndex(QueueInfo.KeyIndex), this))
+                {
+                    return;
+                }
                 //MajDebug.LogWarning("Note too late");
                 JudgeResult = JudgeGrade.Miss;
                 IsJudged = true;
@@ -376,20 +381,16 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            if (NoteManager.TryUseButtonClickEvent(_buttonPos, ThisFrameSec, out var buttonTime, JudgableRange))
+            NoteManager.ReportWaitingNote(NoteZone.FromKeyIndex(QueueInfo.KeyIndex), this, JudgeTimingWithOffset, IsMine);
+            if (NoteManager.TryUseKeyPress(QueueInfo, _buttonPos, SensorPos, USERSETTING_TOUCHPANEL_OFFSET_SEC,
+                                           JudgeTimingWithOffset, JudgableRange, IsMine, out var pressSec))
             {
-                Judge(buttonTime);
+                AcceptTouch(pressSec);
             }
-            else if (NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime,
-                                                       USERSETTING_TOUCHPANEL_OFFSET_SEC, JudgableRange))
-            {
-                Judge(sensorTime);
-            }
-            else
-            {
-                return;
-            }
-
+        }
+        public void AcceptTouch(float seconds)
+        {
+            Judge(seconds);
             if (IsJudged)
             {
                 if(IsMine)

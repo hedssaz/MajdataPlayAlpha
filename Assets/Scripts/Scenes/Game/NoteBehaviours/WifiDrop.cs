@@ -4,6 +4,7 @@ using MajdataPlay.Diagnostics;
 using MajdataPlay.Extensions;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Slide;
 using MajdataPlay.Scenes.Game.Notes.Slide.Utils;
 using MajdataPlay.Scenes.Game.Utils;
@@ -258,11 +259,13 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             return result;
         }
 
+        protected override float PathLength => Vector3.Distance(_starStartPositions[1], _starEndPositions[1]) / JudgeProfiles.Ring;
+
         void SlideCheck()
         {
             var thisFrameSec = ThisFrameSec;
             var startTiming = thisFrameSec - Timing;
-            var tooLateTiming = StartTiming + Length + SLIDE_JUDGE_GOOD_AREA_MSEC / 1000 + MathF.Min(USERSETTING_JUDGE_OFFSET_SEC, 0);
+            var tooLateTiming = StartTiming + Length + TooLateSec + MathF.Min(USERSETTING_JUDGE_OFFSET_SEC, 0);
             var isTooLate = thisFrameSec - tooLateTiming > 0;
 
             if (startTiming >= -0.05f)

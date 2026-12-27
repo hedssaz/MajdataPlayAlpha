@@ -6,6 +6,7 @@ using MajdataPlay.IO;
 using MajdataPlay.Numerics;
 using MajdataPlay.Rendering;
 using MajdataPlay.Scenes.Game.Buffers;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Controllers;
 using MajdataPlay.Scenes.Game.Notes.Touch;
 using MajdataPlay.Scenes.Game.Utils;
@@ -20,7 +21,7 @@ using UnityEngine.UI;
 #nullable enable
 namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 {
-    internal sealed partial class TouchHoldDrop : NoteLongDrop, INoteQueueMember<TouchQueueInfo>, IPoolableNote<TouchHoldPoolingInfo, TouchQueueInfo>, IMajComponent
+    internal sealed partial class TouchHoldDrop : NoteLongDrop, INoteQueueMember<TouchQueueInfo>, IPoolableNote<TouchHoldPoolingInfo, TouchQueueInfo>, IMajComponent, ITouchTarget
     {
         public TouchGroup? GroupInfo { get; private set; } = null;
         public TouchHoldGroup? BodyGroupInfo { get; private set; } = null;
@@ -153,6 +154,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 _buttonPos = null;
             }
             PlayerReleaseTimeSec = 0;
+            ResetReleases();
             JudgableRange = new(JudgeTimingWithOffset - (TOUCH_JUDGE_SEG_1ST_PERFECT_MSEC / 1000f),
                 JudgeTimingWithOffset + (TOUCH_JUDGE_GOOD_AREA_MSEC / 1000f),
                 ContainsType.Closed);
@@ -209,7 +211,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 {
                     PlayerReleaseTimeSec += MajTimeline.DeltaTime;
                 }
-                JudgeResult = HoldEndJudge(JudgeResult, TOUCH_HOLD_HEAD_IGNORE_LENGTH_SEC + TOUCH_HOLD_TAIL_IGNORE_LENGTH_SEC);
+                JudgeResult = ForgiveReleases(JudgeResult, HoldEndJudge(JudgeResult, TOUCH_HOLD_HEAD_IGNORE_LENGTH_SEC + TOUCH_HOLD_TAIL_IGNORE_LENGTH_SEC));
             }
             ConvertJudgeGrade(ref JudgeResult);
             var result = new NoteJudgeResult()
@@ -520,6 +522,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
+            NoteManager.ReportWaitingNote(NoteZone.FromTouch(SensorPos), this, JudgeTimingWithOffset, IsMine);
 #if !(UNITY_ANDROID || UNITY_IOS)
             if (IsUseButtonRingForTouch && _buttonPos is { } button)
             {
@@ -531,8 +534,21 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 #endif
             while (!IsJudged && NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime))
             {
-                Judge(sensorTime - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                sensorTime -= USERSETTING_TOUCHPANEL_OFFSET_SEC;
+                if (!NoteManager.IsPressSpent(QueueInfo, sensorTime))
+                {
+                    Judge(sensorTime);
+                }
             }
+            OnPressed();
+        }
+        public void AcceptTouch(float seconds)
+        {
+            Judge(seconds);
+            OnPressed();
+        }
+        private void OnPressed()
+        {
             if (IsJudged)
             {
                 var isMineForceEnd = false;
@@ -568,7 +584,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 return;
             }
-            var on = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
+            var on = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On, true);
 
             if (on)
             {
@@ -600,6 +616,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     EffectManager.PlayHoldEffect(SensorPos, JudgeResult);
                     _lastHeadState = HOLD_HEAD_STATE_JUDGED;
                 }
+                MeasureRelease(NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On) || BodyGroupInfo?.Percent > 0.5f);
                 return;
             }
             var on = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
@@ -616,6 +633,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 }
                 on |= BodyGroupInfo.Percent > 0.5f;
             }
+            MeasureRelease(on);
 
             if (on || IsAutoplay)
             {

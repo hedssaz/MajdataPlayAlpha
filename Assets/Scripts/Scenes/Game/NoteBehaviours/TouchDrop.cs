@@ -4,6 +4,7 @@ using MajdataPlay.Extensions;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
 using MajdataPlay.Scenes.Game.Buffers;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Controllers;
 using MajdataPlay.Scenes.Game.Notes.Touch;
 using MajdataPlay.Scenes.Game.Utils;
@@ -16,7 +17,7 @@ using UnityEngine.Profiling;
 #nullable enable
 namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 {
-    internal sealed partial class TouchDrop : NoteDrop, IPoolableNote<TouchPoolingInfo, TouchQueueInfo>, INoteQueueMember<TouchQueueInfo>, IMajComponent
+    internal sealed partial class TouchDrop : NoteDrop, IPoolableNote<TouchPoolingInfo, TouchQueueInfo>, INoteQueueMember<TouchQueueInfo>, IMajComponent, ITouchTarget
     {
         public TouchGroup? GroupInfo { get; set; }
         public TouchQueueInfo QueueInfo { get; set; } = TouchQueueInfo.Default;
@@ -276,6 +277,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 return;
             }
+            NoteManager.ReportWaitingNote(NoteZone.FromTouch(SensorPos), this, JudgeTimingWithOffset, IsMine);
 #if !(UNITY_ANDROID || UNITY_IOS)
             if (IsUseButtonRingForTouch && _buttonPos is { } button)
             {
@@ -287,8 +289,21 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 #endif
             while (!IsJudged && NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime))
             {
-                Judge(sensorTime - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                sensorTime -= USERSETTING_TOUCHPANEL_OFFSET_SEC;
+                if (!NoteManager.IsPressSpent(QueueInfo, sensorTime))
+                {
+                    Judge(sensorTime);
+                }
             }
+            OnPressed();
+        }
+        public void AcceptTouch(float seconds)
+        {
+            Judge(seconds);
+            OnPressed();
+        }
+        private void OnPressed()
+        {
             if (IsJudged)
             {
                 if (IsMine)

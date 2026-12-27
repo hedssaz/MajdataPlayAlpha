@@ -183,6 +183,20 @@ namespace MajdataPlay.IO
             EnhancedTouchSupport.Disable();
         }
 
+        /// <summary>Gets the position of a pointer relative to the center of the ring, in units of the scene.</summary>
+        /// <returns>False outside of the window and on the secondary screen.</returns>
+        public static bool TryGetFieldPosition(Camera camera, Vector3 position, out Vector2 fieldPosition)
+        {
+            fieldPosition = default;
+            if (camera == null || position.x < 0 || position.y < 0)
+            {
+                return false;
+            }
+            fieldPosition = camera.ScreenToWorldPoint(position);
+            var edge = SubScreenEdge;
+            return !(fieldPosition.x > edge.x && fieldPosition.x < edge.z && fieldPosition.y > edge.w && fieldPosition.y < edge.y);
+        }
+
         /// <summary>Accumulates sensor and button states for one pointer and records its region flags.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void PositionToSensorState(Span<bool> sensorStates,

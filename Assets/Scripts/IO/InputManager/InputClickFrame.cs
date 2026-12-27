@@ -19,6 +19,9 @@ namespace MajdataPlay.IO
         /// <summary>The sensor timestamps indexed by logical zone.</summary>
         private readonly List<long>[] _sensors = CreateBuffers(SensorCount);
 
+        /// <summary>The fingers on the screen.</summary>
+        internal List<PointerContact> Contacts { get; } = new();
+
         /// <summary>Changes each time the contents are discarded.</summary>
         private uint _version;
 
@@ -44,6 +47,7 @@ namespace MajdataPlay.IO
         internal void Clear()
         {
             _version++;
+            Contacts.Clear();
             foreach (var clicks in _buttons)
             {
                 clicks.Clear();
@@ -98,6 +102,10 @@ namespace MajdataPlay.IO
             {
                 return ReferenceEquals(_frame, other._frame) && _version == other._version;
             }
+
+            /// <summary>Gets the fingers on the screen, or nothing for an expired frame.</summary>
+            internal IReadOnlyList<PointerContact> Contacts =>
+                _frame is { } frame && frame._version == _version ? frame.Contacts : Array.Empty<PointerContact>();
 
             /// <summary>Gets the current click records for a button.</summary>
             /// <param name="index">The zero-based logical button index.</param>

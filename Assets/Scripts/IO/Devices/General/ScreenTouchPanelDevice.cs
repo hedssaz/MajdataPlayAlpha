@@ -75,6 +75,9 @@ namespace MajdataPlay.IO
             return InputClock.TryFromRuntime(eventTime, 0, sampleTicks, out var ticks) ? ticks : 0;
         }
 
+        /// <summary>Gets the fingers of the current frame.</summary>
+        public IReadOnlyList<PointerContact> Contacts => _state.Contacts;
+
         /// <summary>Gets the individual pointer clicks for an outer button in the current frame.</summary>
         /// <param name="index">The physical button index.</param>
         /// <returns>The clicks ordered by timestamp.</returns>

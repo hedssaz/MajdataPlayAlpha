@@ -203,7 +203,16 @@ namespace MajdataPlay.Scenes.Game.Notes.Slide
             }
         }
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Check(in SensorArea targetArea, in SwitchStatus state)
+        public void Check(in SensorArea targetArea, in SwitchStatus state) => Check(targetArea, state, state);
+
+        /// <summary>Checks an area that can be pressed from further away than its arcade area.</summary>
+        /// <param name="targetArea">The touch area.</param>
+        /// <param name="state">Whether it is pressed.</param>
+        /// <param name="arcadeState">
+        /// Whether its arcade area is pressed. Leaving that also ends the press, so a larger area never takes longer.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Check(in SensorArea targetArea, in SwitchStatus state, in SwitchStatus arcadeState)
         {
             ThrowIfDisposed();
             if (_areas.Length == 0)
@@ -220,7 +229,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Slide
             for (var i = 0; i < span.Length; i++)
             {
                 ref var area = ref span[i];
-                area.Check(targetArea, state);
+                area.Check(targetArea, state, arcadeState);
 
                 isOn = isOn || area.On;
                 if (Policy == AreaPolicy.AND)
@@ -304,15 +313,19 @@ namespace MajdataPlay.Scenes.Game.Notes.Slide
 
             bool _wasOn;
             bool _wasOff;
+            bool _wasArcadeOn;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public void Check(in SensorArea area, in SwitchStatus status)
+            public void Check(in SensorArea area, in SwitchStatus status, in SwitchStatus arcadeStatus)
             {
                 if (area != TargetArea)
                 {
                     return;
                 }
-                if (status == SwitchStatus.Off)
+                var isArcadeOn = arcadeStatus == SwitchStatus.On;
+                var hasLeft = _wasArcadeOn && !isArcadeOn;
+                _wasArcadeOn = isArcadeOn;
+                if (status == SwitchStatus.Off || hasLeft)
                 {
                     if (_wasOn)
                     {

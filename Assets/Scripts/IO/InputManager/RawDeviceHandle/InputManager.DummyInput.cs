@@ -136,6 +136,7 @@ namespace MajdataPlay.IO
         {
             var screen = GameDeviceManager.ScreenTouchPanel;
             var mouse = GameDeviceManager.MouseTouchPanel;
+            s_clickFrame.Contacts.AddRange(screen.Contacts);
             for (var i = 0; i < InputClickFrame.ButtonCount; i++)
             {
                 var clicks = s_clickFrame.GetButtonBuffer(i);

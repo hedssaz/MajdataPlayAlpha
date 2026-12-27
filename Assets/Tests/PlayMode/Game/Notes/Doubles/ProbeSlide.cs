@@ -13,6 +13,8 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode.Doubles
     /// </summary>
     internal sealed class ProbeSlide : SlideBase
     {
+        protected override float PathLength => 1f;
+
         /// <summary>Gets the number of times <see cref="Init"/> ran.</summary>
         public int InitCount { get; private set; }
 

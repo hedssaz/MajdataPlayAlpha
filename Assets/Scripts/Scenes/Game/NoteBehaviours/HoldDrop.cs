@@ -5,6 +5,7 @@ using MajdataPlay.Game.Notes;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
 using MajdataPlay.Scenes.Game.Buffers;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes.Controllers;
 using MajdataPlay.Scenes.Game.Utils;
 using MajdataPlay.Settings;
@@ -18,7 +19,7 @@ using UnityEngine.Profiling;
 #nullable enable
 namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 {
-    internal sealed partial class HoldDrop : NoteLongDrop, IDistanceProvider, INoteQueueMember<TapQueueInfo>, IPoolableNote<HoldPoolingInfo, TapQueueInfo>, IMajComponent
+    internal sealed partial class HoldDrop : NoteLongDrop, IDistanceProvider, INoteQueueMember<TapQueueInfo>, IPoolableNote<HoldPoolingInfo, TapQueueInfo>, IMajComponent, ITouchTarget
     {
         public TapQueueInfo QueueInfo { get; set; } = TapQueueInfo.Default;
         public float Distance { get; private set; } = -100;
@@ -136,6 +137,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 SensorPos = SensorArea.D1 + StartPos - 1;
             }
             PlayerReleaseTimeSec = 0;
+            ResetReleases();
+            _firstReleaseGrade = null;
             JudgeResult = JudgeGrade.Miss;
             if (IsMine)
             {
@@ -180,6 +183,9 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
             State = NoteStatus.Inited;
         }
+        protected override int TouchZone => NoteZone.FromKeyIndex(QueueInfo.KeyIndex);
+        /// <summary>The arcade grade at the first release when releases are forgiven.</summary>
+        JudgeGrade? _firstReleaseGrade;
         bool _alphaDHead;
         bool _alphaFirework;
         bool _alphaInheritedImage;
@@ -201,7 +207,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 if (IsClassic)
                 {
-                    JudgeResult = HoldClassicEndJudge(JudgeResult, endJudgeOffset);
+                    JudgeResult = ForgiveReleases(JudgeResult, _firstReleaseGrade ?? HoldClassicEndJudge(JudgeResult, endJudgeOffset));
                 }
                 else
                 {
@@ -210,7 +216,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         PlayerReleaseTimeSec += MajTimeline.DeltaTime;
                     }
-                    JudgeResult = HoldEndJudge(JudgeResult, HOLD_HEAD_IGNORE_LENGTH_SEC + HOLD_TAIL_IGNORE_LENGTH_SEC);
+                    JudgeResult = ForgiveReleases(JudgeResult, HoldEndJudge(JudgeResult, HOLD_HEAD_IGNORE_LENGTH_SEC + HOLD_TAIL_IGNORE_LENGTH_SEC));
                 }
             }
             ConvertJudgeGrade(ref JudgeResult);
@@ -468,6 +474,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
             if (isTooLate)
             {
+                if (NoteManager.TryUseWaitingPress(NoteZone.FromKeyIndex(QueueInfo.KeyIndex), this))
+                {
+                    return;
+                }
                 JudgeResult = JudgeGrade.Miss;
                 IsJudged = true;
                 JudgeDiff = 150;
@@ -512,20 +522,16 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 return;
             }
 
-            if (NoteManager.TryUseButtonClickEvent(_buttonPos, ThisFrameSec, out var buttonTime, JudgableRange))
+            NoteManager.ReportWaitingNote(NoteZone.FromKeyIndex(QueueInfo.KeyIndex), this, JudgeTimingWithOffset, IsMine);
+            if (NoteManager.TryUseKeyPress(QueueInfo, _buttonPos, SensorPos, USERSETTING_TOUCHPANEL_OFFSET_SEC,
+                                           JudgeTimingWithOffset, JudgableRange, IsMine, out var pressSec))
             {
-                Judge(buttonTime);
+                AcceptTouch(pressSec);
             }
-            else if (NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime,
-                                                       USERSETTING_TOUCHPANEL_OFFSET_SEC, JudgableRange))
-            {
-                Judge(sensorTime);
-            }
-            else
-            {
-                return;
-            }
-
+        }
+        public void AcceptTouch(float seconds)
+        {
+            Judge(seconds);
             if (IsJudged)
             {
                 var isMineForceEnd = false;
@@ -571,8 +577,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 return;
             }
-            var isButtonPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On);
-            var isSensorPressed = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
+            var isButtonPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On, true);
+            var isSensorPressed = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On, true);
             var isPressed = isButtonPressed || isSensorPressed;
 
             if(isPressed)
@@ -608,13 +614,14 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     _thisRenderer.sharedMaterial = HoldShineMaterial;
                 }
             }
+            var isButtonPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On);
+            var isSensorPressed = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
+            var isPressed = isButtonPressed || isSensorPressed;
+            MeasureRelease(isPressed);
             if (!_bodyCheckRange.InRange(ThisFrameSec) || !NoteController.IsStart)
             {
                 return;
             }
-            var isButtonPressed = NoteManager.CheckButtonStatusInThisFrame(_buttonPos, SwitchStatus.On);
-            var isSensorPressed = NoteManager.CheckSensorStatusInThisFrame(SensorPos, SwitchStatus.On);
-            var isPressed = isButtonPressed || isSensorPressed;
 
             if(IsClassic)
             {
@@ -634,7 +641,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     var isButtonReleased = NoteManager.CheckSensorStatusInPreviousFrame(SensorPos, SwitchStatus.On) &&
                                            !isButtonPressed;
                     var offset = isButtonReleased ? 0 : USERSETTING_TOUCHPANEL_OFFSET_SEC;
-                    End(offset);
+                    if (ForgivesReleases)
+                    {
+                        // The end decides, so that the hold can be pressed again.
+                        _firstReleaseGrade ??= HoldClassicEndJudge(JudgeResult, offset);
+                    }
+                    else
+                    {
+                        End(offset);
+                    }
                 }
             }
             else
@@ -679,7 +694,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
             if (IsClassic)
             {
-                if (AutoplayMode == AutoplayModeOption.Enable && remainingTime == 0)
+                if ((AutoplayMode == AutoplayModeOption.Enable || ForgivesReleases) && remainingTime == 0)
                 {
                     End();
                 }
