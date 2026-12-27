@@ -16,6 +16,10 @@ namespace MajdataPlay.Alpha
         readonly AlphaNoteRenderTransform _notes = new();
         readonly AlphaVignettePass _vignette = new();
         bool _drawFilters, _drawVignette, _drawNoise;
+        /// <summary>Whether the camera draws into a texture. Charts with screen effects keep it, a change costs time.</summary>
+        bool _keepsTarget;
+        bool _prepares;
+        AlphaVisualTimeline _prepared;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Initialize()
@@ -32,33 +36,43 @@ namespace MajdataPlay.Alpha
         void BeforeCamera(ScriptableRenderContext context, Camera camera)
         {
             _notes.Restore();
-            _drawFilters = _drawVignette = _drawNoise = false;
+            _drawFilters = _drawVignette = _drawNoise = _keepsTarget = _prepares = false;
             if (!IsGameplayCamera(camera)) return;
             var controller = Majdata<INoteController>.Instance;
+            var timeline = AlphaSimaiParser.Current;
             if (controller == null || controller is GamePlayManager gameplay && !gameplay.IsStart)
             {
                 _noise.Reset();
-                _pass.Reset();
+                if (controller == null || timeline != _prepared) _pass.Reset();
+                // The first use of a shader and of large textures takes long, so it is done while the song is loaded.
+                _keepsTarget = controller != null && timeline.HasScreenEffects;
+                _prepares = _keepsTarget && timeline != _prepared;
+                _prepared = controller == null ? null : timeline;
                 return;
             }
-            var timeline = AlphaSimaiParser.Current;
             var time = controller.ThisFrameSec;
             if (timeline.HasNoise) _drawNoise = _noise.Prepare(timeline);
             else _noise.Reset();
             _notes.Apply(timeline, time);
             if (!timeline.HasScreenEffects) { _pass.Reset(); return; }
+            _keepsTarget = true;
 
             var field = FieldRect(camera);
             _drawVignette = _vignette.Prepare(timeline, time, field, new Rect(0, 0, 1, 1));
             if (timeline.NeedsScreenRender(time)) _drawFilters = _pass.Prepare(timeline, time, field);
-            else _pass.Reset();
+            else _pass.Rest(timeline, time);
         }
         void AfterCamera(ScriptableRenderContext context, Camera camera) => _notes.Restore();
 
-        bool NeedsPostProcessing(Camera camera) => IsGameplayCamera(camera) && (_drawFilters || _drawVignette || _drawNoise);
+        bool NeedsPostProcessing(Camera camera) => IsGameplayCamera(camera) && (_keepsTarget || _drawFilters || _drawVignette || _drawNoise);
 
         void Render(CommandBuffer commands, Camera camera, RenderTexture target)
         {
+            if (_prepares)
+            {
+                _pass.Warm(commands, target, _prepared);
+                if (_prepared.HasEffect("Vignette")) _vignette.Warm(commands, target);
+            }
             if (_drawNoise) _noise.Render(commands, camera, target);
             if (_drawFilters) _pass.Render(commands, target);
             if (_drawVignette) _vignette.Render(commands, target);
@@ -108,21 +122,77 @@ namespace MajdataPlay.Alpha
             int _frames;
             Vector4 _playfieldRect;
             static readonly int InputId = Shader.PropertyToID("_AlphaScreenInput");
-            static readonly string[] Floats = { "_Blur", "_Neon", "_Fade", "_Trail", "_Brightness", "_Saturation", "_Contrast", "_Rainbow", "_EffectTime", "_Flash", "_Vignette", "_VignetteGradient", "_Zoom", "_Glitch", "_TVNoise", "_Hue", "_OffsetX", "_OffsetY", "_Rotate", "_ShatterPhase", "_RipplePhase", "_KaleidoscopeAngle", "_AlphaClipSpace" };
+            static readonly int WarmId = Shader.PropertyToID("_AlphaScreenWarm");
+            static readonly int[] HistoryIds = { Shader.PropertyToID("_HistoryTex"), Shader.PropertyToID("_HistoryTex2"), Shader.PropertyToID("_HistoryTex3") };
+            static readonly int[] ExtraFilterIds = MajdataCore.AlphaExtraFilters.All.Select(filter => Shader.PropertyToID(filter.Uniform)).ToArray();
+            static readonly int ShatterPhaseId = Shader.PropertyToID("_ShatterPhase"), RipplePhaseId = Shader.PropertyToID("_RipplePhase");
+            readonly MaterialPropertyBlock _glassParameters = new();
+            readonly System.Collections.Generic.List<Material> _warmMaterials = new();
             public bool Prepare(AlphaVisualTimeline timeline, float time, Vector4 playfieldRect)
             {
-                if (_timeline != timeline || !float.IsNaN(_lastTime) && (time < _lastTime || time - _lastTime > 0.5f)) Reset();
+                if (_timeline != null && _timeline != timeline) Reset();
+                var keepHistory = timeline.NeedsTrailHistory(time);
+                // Pictures from before a jump or from before the last trail do not belong to this one.
+                if (!keepHistory || !_keepHistory || !float.IsNaN(_lastTime) && (time < _lastTime || time - _lastTime > 0.5f))
+                {
+                    _seed = keepHistory;
+                    _frames = 0;
+                }
                 _timeline = timeline;
                 _time = time;
                 _playfieldRect = playfieldRect;
-                _keepHistory = timeline.NeedsTrailHistory(time);
-                if (!_keepHistory && _history[0] != null) ReleaseHistory();
+                _keepHistory = keepHistory;
+                _hasTrailAhead = timeline.HasTrailAhead(time);
+                if (!_hasTrailAhead && _history[0] != null) ReleaseHistory();
+                return LoadMaterial();
+            }
+            bool _hasTrailAhead;
+
+            bool LoadMaterial()
+            {
                 if (!_material)
                 {
                     var shader = Resources.Load<Shader>("AlphaScreenEffects");
                     if (shader) _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
                 }
                 return _material;
+            }
+
+            /// <summary>Skips a frame without filters. The textures stay for the next trail.</summary>
+            public void Rest(AlphaVisualTimeline timeline, float time)
+            {
+                _keepHistory = false;
+                _lastTime = float.NaN;
+                if (_history[0] != null && !timeline.HasTrailAhead(time)) ReleaseHistory();
+            }
+
+            /// <summary>Draws every variant that a chart needs once into a texture that is not shown, and creates the textures.</summary>
+            public void Warm(CommandBuffer cmd, RenderTexture source, AlphaVisualTimeline timeline)
+            {
+                if (!LoadMaterial()) return;
+                var descriptor = source.descriptor;
+                cmd.GetTemporaryRT(WarmId, descriptor, FilterMode.Bilinear);
+                descriptor.depthBufferBits = 0;
+                descriptor.msaaSamples = 1;
+                _hasTrailAhead = timeline.HasTrail;
+                EnsureHistory(descriptor);
+                cmd.GetTemporaryRT(InputId, descriptor, FilterMode.Bilinear);
+                cmd.Blit(source, InputId);
+                foreach (var history in _history)
+                    if (history) cmd.Blit(InputId, history);
+                var hasGlass = timeline.HasEffect("Shatter");
+                for (var i = 0; i < (hasGlass ? 2 : 1); i++)
+                {
+                    // The material is read when the commands run, so each variant needs its own.
+                    var material = new Material(_material) { hideFlags = HideFlags.HideAndDontSave };
+                    if (i == 1) material.EnableKeyword("ALPHA_SHATTER"); else material.DisableKeyword("ALPHA_SHATTER");
+                    _warmMaterials.Add(material);
+                    if (i == 1) DrawGlass(cmd, new Vector2Int(descriptor.width, descriptor.height));
+                    cmd.Blit(InputId, WarmId, material, 0);
+                    if (i == 1) cmd.ReleaseTemporaryRT(AlphaGlassMesh.MapId);
+                }
+                cmd.ReleaseTemporaryRT(InputId);
+                cmd.ReleaseTemporaryRT(WarmId);
             }
             float Value(string name) => _timeline.ScreenEffect(name, _time, out _);
             void Configure(int width, int height, bool graph)
@@ -133,16 +203,17 @@ namespace MajdataPlay.Alpha
                 var angle = flip == null ? 0f : (flip.paramA % 180f) * Mathf.Deg2Rad;
                 _material.SetVector("_FlipAxis", flip == null ? Vector4.zero :
                     new Vector4(Mathf.Cos(angle), Mathf.Sin(angle), 0f, 0f));
-                foreach(var filter in MajdataCore.AlphaExtraFilters.All) {
+                for (var i = 0; i < ExtraFilterIds.Length; i++) {
+                    var filter = MajdataCore.AlphaExtraFilters.All[i];
                     var amount=_timeline.ScreenEffect(filter.Canonical,_time,out var ev);
-                    _material.SetFloat(filter.Uniform,filter.Canonical=="Kaleidoscope" ? _timeline.KaleidoscopeVisibility(_time) : amount);
+                    _material.SetFloat(ExtraFilterIds[i],filter.Canonical=="Kaleidoscope" ? _timeline.KaleidoscopeVisibility(_time) : amount);
                     if (filter.Canonical == "Shatter")
                     {
                         if (amount > .0001f) _material.EnableKeyword("ALPHA_SHATTER");
                         else _material.DisableKeyword("ALPHA_SHATTER");
                     }
                     if(filter.Canonical=="Kaleidoscope") _material.SetFloat("_KaleidoscopeAngle",amount*Mathf.Deg2Rad);
-                    if(filter.Canonical is "Shatter" or "Ripple") _material.SetFloat("_"+filter.Canonical+"Phase",ev==null?0:_time-(float)ev.time);
+                    if(filter.Canonical is "Shatter" or "Ripple") _material.SetFloat(filter.Canonical=="Shatter" ? ShatterPhaseId : RipplePhaseId,ev==null?0:_time-(float)ev.time);
                 }
                 _material.SetFloat("_Blur", Value("Gaussian"));
                 _material.SetFloat("_Neon", Value("Neon"));
@@ -181,11 +252,11 @@ namespace MajdataPlay.Alpha
                 _material.SetFloat("_OffsetY", y);
                 _material.SetFloat("_AlphaClipSpace", graph ? 1 : 0);
                 _material.SetVector("_MainTex_TexelSize", new Vector4(1f / width, 1f / height, width, height));
-                for (var i = 0; i < 3; i++) _material.SetTexture(i == 0 ? "_HistoryTex" : "_HistoryTex" + (i + 1), _history[i] != null ? _history[i] : Texture2D.blackTexture);
+                for (var i = 0; i < 3; i++) _material.SetTexture(HistoryIds[i], _history[i] != null ? _history[i] : Texture2D.blackTexture);
             }
             void EnsureHistory(RenderTextureDescriptor descriptor)
             {
-                if (!_keepHistory) return;
+                if (!_hasTrailAhead) return;
                 if (_history[0] != null && _history[0].width == descriptor.width && _history[0].height == descriptor.height) return;
                 ReleaseHistory();
                 descriptor.depthBufferBits = 0;
@@ -205,12 +276,16 @@ namespace MajdataPlay.Alpha
                 Mathf.Max(1, Mathf.RoundToInt(width * (_playfieldRect.z - _playfieldRect.x))),
                 Mathf.Max(1, Mathf.RoundToInt(height * (_playfieldRect.w - _playfieldRect.y))));
 
-            MaterialPropertyBlock GlassParameters(Vector2Int size)
+            void DrawGlass(CommandBuffer cmd, Vector2Int size)
             {
-                var properties = new MaterialPropertyBlock();
-                AlphaGlassMesh.SetParameters(properties, _material.GetFloat("_Shatter"),
+                AlphaGlassMesh.SetParameters(_glassParameters, _material.GetFloat("_Shatter"),
                     _material.GetFloat("_ShatterPhase"), (float)size.x / size.y);
-                return properties;
+                cmd.GetTemporaryRT(AlphaGlassMesh.MapId,
+                    new RenderTextureDescriptor(size.x,size.y,AlphaGlassMesh.MapFormat,24),FilterMode.Point);
+                cmd.SetRenderTarget(AlphaGlassMesh.MapId);
+                cmd.ClearRenderTarget(true,true,Color.clear);
+                cmd.DrawMesh(AlphaGlassMesh.Geometry,Matrix4x4.identity,AlphaGlassMesh.Material,0,0,_glassParameters);
+                cmd.SetGlobalTexture(AlphaGlassMesh.MapId,new RenderTargetIdentifier(AlphaGlassMesh.MapId));
             }
 
             public void Render(CommandBuffer cmd, RenderTexture source)
@@ -218,6 +293,8 @@ namespace MajdataPlay.Alpha
                 var descriptor = source.descriptor;
                 descriptor.depthBufferBits = 0;
                 descriptor.msaaSamples = 1;
+                foreach (var material in _warmMaterials) UnityEngine.Object.Destroy(material);
+                _warmMaterials.Clear();
                 EnsureHistory(descriptor);
                 Configure(descriptor.width, descriptor.height, false);
                 cmd.GetTemporaryRT(InputId, descriptor, FilterMode.Bilinear);
@@ -228,16 +305,7 @@ namespace MajdataPlay.Alpha
                     _seed = false;
                 }
                 var glass = _material.IsKeywordEnabled("ALPHA_SHATTER");
-                if (glass)
-                {
-                    var size = GlassSize(descriptor.width,descriptor.height);
-                    cmd.GetTemporaryRT(AlphaGlassMesh.MapId,
-                        new RenderTextureDescriptor(size.x,size.y,AlphaGlassMesh.MapFormat,24),FilterMode.Point);
-                    cmd.SetRenderTarget(AlphaGlassMesh.MapId);
-                    cmd.ClearRenderTarget(true,true,Color.clear);
-                    cmd.DrawMesh(AlphaGlassMesh.Geometry,Matrix4x4.identity,AlphaGlassMesh.Material,0,0,GlassParameters(size));
-                    cmd.SetGlobalTexture(AlphaGlassMesh.MapId,new RenderTargetIdentifier(AlphaGlassMesh.MapId));
-                }
+                if (glass) DrawGlass(cmd, GlassSize(descriptor.width, descriptor.height));
                 cmd.Blit(InputId, source, _material, 0);
                 if (glass) cmd.ReleaseTemporaryRT(AlphaGlassMesh.MapId);
                 if (AdvanceHistory())
@@ -263,8 +331,15 @@ namespace MajdataPlay.Alpha
                 _seed = false;
                 _frames = 0;
             }
-            public void Reset() { ReleaseHistory(); _keepHistory = false; _lastTime = float.NaN; _timeline = null; }
-            public void Dispose() { Reset(); UnityEngine.Object.Destroy(_material); _material = null; }
+            public void Reset() { ReleaseHistory(); _keepHistory = _hasTrailAhead = false; _lastTime = float.NaN; _timeline = null; }
+            public void Dispose()
+            {
+                Reset();
+                foreach (var material in _warmMaterials) UnityEngine.Object.Destroy(material);
+                _warmMaterials.Clear();
+                UnityEngine.Object.Destroy(_material);
+                _material = null;
+            }
         }
     }
 }

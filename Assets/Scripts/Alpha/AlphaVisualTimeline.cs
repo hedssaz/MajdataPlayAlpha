@@ -72,9 +72,14 @@ namespace MajdataPlay.Alpha
             return false;
         }
         public bool HasTrail => _effects.ContainsKey("Trail");
-        public bool NeedsTrailHistory(float time) =>
+        /// <summary>The history of a trail is complete after 15 frames.</summary>
+        const float TrailHistoryLead = 1;
+        public bool NeedsTrailHistory(float time) => IsTrailWithin(time, TrailHistoryLead);
+        public bool HasTrailAhead(float time) => IsTrailWithin(time, float.MaxValue);
+        bool IsTrailWithin(float time, float lead) =>
             _effects.TryGetValue("Trail", out var trail) &&
-            (Math.Abs(trail.Evaluate(time)) > .0001f || trail.IsUpcoming(time, float.MaxValue));
+            (Math.Abs(trail.Evaluate(time)) > .0001f || trail.IsUpcoming(time, lead));
+        public bool HasEffect(string name) => _effects.ContainsKey(name);
         bool _hasFake;
         public bool HasFake => _hasFake || NoteOverrides.Values.Any(v => v.HasFake);
         public bool HasDisplay => displayEvents.Length != 0;

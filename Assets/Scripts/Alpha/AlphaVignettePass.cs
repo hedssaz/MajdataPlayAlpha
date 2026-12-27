@@ -16,6 +16,10 @@ namespace MajdataPlay.Alpha
             gradient = effect?.gradient == true ? 1 : 0;
             field = new Vector4(viewport.x+rect.x*viewport.width,viewport.y+rect.y*viewport.height,
                 viewport.x+rect.z*viewport.width,viewport.y+rect.w*viewport.height);
+            return LoadMaterial();
+        }
+        bool LoadMaterial()
+        {
             if (!material)
             {
                 var shader = Resources.Load<Shader>("AlphaVignette");
@@ -23,6 +27,14 @@ namespace MajdataPlay.Alpha
                 material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             }
             return true;
+        }
+
+        /// <summary>Draws an invisible vignette, so that the first real one does not wait for its shader.</summary>
+        internal void Warm(CommandBuffer commands, RenderTexture target)
+        {
+            strength = gradient = 0;
+            field = new Vector4(0, 0, 1, 1);
+            if (LoadMaterial()) Render(commands, target);
         }
         readonly MaterialPropertyBlock properties = new();
 
