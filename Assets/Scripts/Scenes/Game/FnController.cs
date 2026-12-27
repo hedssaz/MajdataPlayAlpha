@@ -25,8 +25,11 @@ namespace MajdataPlay.Scenes.Game
         private const bool UseTouchChords = false;
 #endif
 
-        /// <summary>Fingers required for such a chord, since one that plays a note can touch the next key too.</summary>
-        private const int SharedChordFingers = 4;
+        /// <summary>Fingers required for a chord on a touchscreen, since one finger can touch the next key too.</summary>
+        private const int ChordFingers = 4;
+
+        /// <summary>Whether chords come from a touchscreen.</summary>
+        private bool _useTouchChords;
 
         /// <summary>Whether a chord also counts while notes use some, but not all, of its keys.</summary>
         private bool _shareWithNotes;
@@ -91,6 +94,7 @@ namespace MajdataPlay.Scenes.Game
         /// <param name="shareWithNotes">Whether chords may include keys that hold notes are using.</param>
         internal void Init(bool useTouchChords = UseTouchChords, bool shareWithNotes = UseTouchChords)
         {
+            _useTouchChords = useTouchChords;
             _shareWithNotes = shareWithNotes;
             var settings = MajEnv.UserSettings.Game;
             var offset = (int)MajEnv.SystemSettings.Rendering.GameplayScreenRotationAngle * 2;
@@ -150,7 +154,9 @@ namespace MajdataPlay.Scenes.Game
             FnAction action;
             ulong sources;
             var shared = false;
-            var mayShare = _shareWithNotes && fingers >= SharedChordFingers;
+            var mayShare = _shareWithNotes && fingers >= ChordFingers;
+            // Without any finger the keys belong to an external device.
+            var hasTooFewFingers = _useTouchChords && fingers is > 0 and < ChordFingers;
             if (context.TryConsumeChord(s_subScreen))
             {
                 sources = s_subScreen;
@@ -164,6 +170,11 @@ namespace MajdataPlay.Scenes.Game
                         GameplaySubScreenClickBehaviorOption.FastRetry_1_Sec_Delay => FnAction.FastRetry,
                     _ => FnAction.None
                 };
+            }
+            else if (hasTooFewFingers)
+            {
+                action = FnAction.None;
+                sources = 0;
             }
             else if (_trackSkip.TryConsume(ref context, mayShare, out sources, out shared))
             {

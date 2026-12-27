@@ -404,6 +404,23 @@ namespace MajdataPlay.Tests.Game.GamePlay.Manager
             }
         }
 
+        /// <summary>Checks that fewer than four fingers never form a chord on a touchscreen, also without notes.</summary>
+        /// <param name="fingers">The number of touches; none means that an external device holds the keys.</param>
+        /// <param name="expectedAction">The action after half a second.</param>
+        [TestCase(0, Action.FastRetry)]
+        [TestCase(1, Action.None)]
+        [TestCase(2, Action.None)]
+        [TestCase(3, Action.None)]
+        [TestCase(4, Action.FastRetry)]
+        [TestCase(5, Action.FastRetry)]
+        public void UpdateInputState_NeedsFourFingersOnATouchscreen(int fingers, object expectedAction)
+        {
+            _controller.Init(useTouchChords: true, shareWithNotes: true);
+            Arm();
+            Assert.That(StepReserved("", fingers), Is.EqualTo(Action.None));
+            Assert.That(StepReserved("", fingers), Is.EqualTo(expectedAction));
+        }
+
         /// <summary>Holds the retry chord on the touch panel for a quarter second while notes use some keys.</summary>
         private Action StepReserved(string reserved, int fingers = 4)
         {
