@@ -15,6 +15,8 @@ namespace MajdataPlay
         public long DXScore { get; init; }
         public long TotalDXScore { get; init; }
         public ComboState ComboState { get; init; }
+        /// <summary>What made the play easier than on the arcade cabinet.</summary>
+        public PlayAssists Assists { get; init; }
         public ReadOnlyMemory<float> NoteJudgeDiffs { get; init; }
     }
 }

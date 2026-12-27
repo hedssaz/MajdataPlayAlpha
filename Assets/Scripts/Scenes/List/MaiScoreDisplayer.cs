@@ -42,6 +42,11 @@ namespace MajdataPlay.Scenes.List
             {
                 var isClassic = MajInstances.GameManager.UserSettings.Judge.Mode == JudgeModeOption.Classic;
                 _archieveRate.text = isClassic ? $"{score.Acc.Classic:F2}%" : $"{score.Acc.DX:F4}%";
+                if (score.Assists != PlayAssists.None)
+                {
+                    // Not made with the judgement of the arcade.
+                    _archieveRate.text += "*";
+                }
                 _archieveRate.enabled = true;
                 _APbg.SetActive(false);
                 if (score.ComboState == ComboState.APPlus)

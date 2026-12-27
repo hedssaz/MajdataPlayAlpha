@@ -35,6 +35,8 @@ namespace MajdataPlay
         private static readonly Dictionary<string, MajNetAccountSongScore[]> s_legacyOnlineScores = new(StringComparer.Ordinal);
         /// <summary>The legacy JSON score file consumed before chart identities can be migrated.</summary>
         private const string LegacyDatabaseFileName = "MajDatabase.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db";
+        /// <summary>Follows the level hash in the identity of a score made with <see cref="PlayAssists"/>.</summary>
+        internal const string AssistedKeySuffix = "#assisted";
         /// <summary>Reads legacy judge records without appending to their default collections.</summary>
         private static readonly JsonSerializerSettings s_jsonReadSettings = new()
         {
@@ -108,6 +110,10 @@ namespace MajdataPlay
         }
 
         /// <summary>Gets the score for the content of one difficulty, using the endpoint's signed-in overlay when present.</summary>
+        /// <remarks>
+        /// Plays with <see cref="PlayAssists"/> are stored apart, so they never hide a normal score. Their score is returned
+        /// when there is no other; <see cref="MaiScore.Assists"/> tells which it is.
+        /// </remarks>
         /// <param name="song">The chart supplying the level identity and optional endpoint.</param>
         /// <param name="level">The requested difficulty.</param>
         /// <returns>The score identified by the level hash, or an empty score when that hash is unavailable.</returns>
@@ -132,7 +138,13 @@ namespace MajdataPlay
                 {
                     buckets = onlineScores;
                 }
-                return GetOrCreate(buckets, hash);
+                var score = GetOrCreate(buckets, hash);
+                if (s_buckets.TryGetValue(hash + AssistedKeySuffix, out var assistedScore) && assistedScore.PlayCount > 0 &&
+                    score.PlayCount == 0)
+                {
+                    return assistedScore;
+                }
+                return score;
             }
         }
 
@@ -173,9 +185,10 @@ namespace MajdataPlay
                 MaiScore record;
                 lock (s_lock)
                 {
-                    record = GetOrCreate(s_buckets, hash);
+                    record = GetOrCreate(s_buckets, result.Assists == PlayAssists.None ? hash : hash + AssistedKeySuffix);
                     ApplyResult(record, result);
-                    if (song is OnlineSongDetail online && s_onlineBuckets is not null &&
+                    record.Assists |= result.Assists;
+                    if (result.Assists == PlayAssists.None && song is OnlineSongDetail online && s_onlineBuckets is not null &&
                         s_onlineBuckets.TryGetValue(OnlineChartCache.GetEndpointKey(online.ServerInfo), out var onlineScores))
                     {
                         ApplyResult(GetOrCreate(onlineScores, hash), result);
@@ -765,6 +778,8 @@ namespace MajdataPlay
             public long TimestampTicks { get; set; }
             /// <summary>Gets or sets the stored ComboStateInt value.</summary>
             public int ComboStateInt { get; set; }
+            /// <summary>Gets or sets the stored Assists value; null in rows of older versions.</summary>
+            public int? AssistsInt { get; set; }
 
             // FK to JudgeInfoRecords
             /// <summary>Gets or sets the stored TapDetailId value.</summary>
@@ -805,6 +820,7 @@ namespace MajdataPlay
                     JudgeDetail = new JudgeDetail(dict),
                     Timestamp = new DateTime(TimestampTicks, DateTimeKind.Local),
                     ComboState = (ComboState)ComboStateInt,
+                    Assists = (PlayAssists)(AssistsInt ?? 0),
                 };
             }
 
@@ -834,6 +850,7 @@ namespace MajdataPlay
                     PlayCount = score.PlayCount,
                     TimestampTicks = score.Timestamp.Ticks,
                     ComboStateInt = (int)score.ComboState,
+                    AssistsInt = (int)score.Assists,
                 };
             }
         }

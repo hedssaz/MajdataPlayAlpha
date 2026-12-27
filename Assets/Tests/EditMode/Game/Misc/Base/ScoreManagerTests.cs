@@ -140,8 +140,10 @@ namespace MajdataPlay.Tests.Game.Misc.Base
         /// <param name="accuracy">The achieved DX accuracy.</param>
         /// <param name="combo">The achieved combo state.</param>
         /// <param name="perfect">The perfect count of each note type.</param>
+        /// <param name="assists">What made the play easier.</param>
         /// <returns>The game result.</returns>
-        private static GameResult CreateResult(ISongDetail song, long dxScore, double accuracy, ComboState combo, int perfect)
+        private static GameResult CreateResult(ISongDetail song, long dxScore, double accuracy, ComboState combo, int perfect,
+                                               PlayAssists assists = PlayAssists.None)
         {
             return new GameResult
             {
@@ -153,7 +155,8 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 Late = 3,
                 DXScore = dxScore,
                 TotalDXScore = 2000,
-                ComboState = combo
+                ComboState = combo,
+                Assists = assists
             };
         }
 
@@ -209,6 +212,40 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 Assert.That(restored.JudgeDetail[ScoreNoteType.Tap][JudgeGrade.Miss], Is.EqualTo(1));
                 Assert.That(restored.JudgeDetail[ScoreNoteType.Break][JudgeGrade.Perfect], Is.EqualTo(20));
                 Assert.That(ScoreManager.GetScore(song, ChartLevel.Easy).PlayCount, Is.EqualTo(0));
+            });
+        }
+
+        /// <summary>Checks that the score of a paused play is stored apart and never replaces a normal one.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SaveScore_KeepsPausedPlaysApart()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                await ScoreManager.InitAsync();
+                var song = new FakeSongDetail("paused");
+                await ScoreManager.SaveScore(CreateResult(song, 1900, 100.5, ComboState.AP, 10, PlayAssists.Paused), ChartLevel.Master);
+                Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Assists, Is.EqualTo(PlayAssists.Paused));
+
+                await ScoreManager.SaveScore(CreateResult(song, 1000, 90, ComboState.None, 5), ChartLevel.Master);
+                await ScoreManager.SaveScore(CreateResult(song, 1950, 100.9, ComboState.AP, 10, PlayAssists.Paused), ChartLevel.Master);
+                for (var i = 0; i < 2; i++)
+                {
+                    var score = ScoreManager.GetScore(song, ChartLevel.Master);
+                    Assert.That(score.Assists, Is.EqualTo(PlayAssists.None));
+                    Assert.That(score.Acc.DX, Is.EqualTo(90));
+                    Assert.That(score.DXScore, Is.EqualTo(1000));
+                    Assert.That(score.PlayCount, Is.EqualTo(1));
+                    Assert.That(score.ComboState, Is.EqualTo(ComboState.None));
+
+                    CloseDatabase();
+                    ResetStore();
+                    await ScoreManager.InitAsync();
+                }
+                var paused = Buckets[song.GetLevelHash(ChartLevel.Master) + ScoreManager.AssistedKeySuffix];
+                Assert.That(paused.PlayCount, Is.EqualTo(2));
+                Assert.That(paused.Acc.DX, Is.EqualTo(100.9));
+                Assert.That(paused.Assists, Is.EqualTo(PlayAssists.Paused));
             });
         }
 

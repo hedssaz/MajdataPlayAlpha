@@ -554,7 +554,7 @@ namespace MajdataPlay.Scenes.Game
             _pCombo = 0; // Perfect Combo
             _cPCombo = 0; // Critical Perfect
         }
-        internal GameResult GetPlayRecord(ISongDetail song, ChartLevel level)
+        internal GameResult GetPlayRecord(ISongDetail song, ChartLevel level, PlayAssists assists = PlayAssists.None)
         {
             //var fast = totalJudgedCount.Where(x => x.Key > JudgeType.Perfect && x.Key != JudgeType.Miss)
             //                           .Select(x => x.Value)
@@ -617,6 +617,7 @@ namespace MajdataPlay.Scenes.Game
                 },
                 SongDetail = song,
                 Level = level,
+                Assists = assists,
                 JudgeRecord = judgeRecord,
                 Fast = _noteJudgeStats.TotalFastCount,
                 Late = _noteJudgeStats.TotalLateCount,
