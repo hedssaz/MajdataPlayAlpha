@@ -40,9 +40,9 @@ namespace MajdataPlay.Settings
 
         public bool SlideSkipping { get; set; } = SettingDefaults.Game.SlideSkipping;
 
-        public bool StrictNoise { get; set; }
+        public bool StrictNoise { get; set; } = SettingDefaults.Game.StrictNoise;
 
-        public bool FilterJudgement { get; set; }
+        public bool FilterJudgement { get; set; } = SettingDefaults.Game.FilterJudgement;
 
         public RandomModeOption Random { get; set; } = SettingDefaults.Game.Random;
 

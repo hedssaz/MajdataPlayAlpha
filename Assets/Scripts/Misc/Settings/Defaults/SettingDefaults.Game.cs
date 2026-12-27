@@ -37,6 +37,10 @@ namespace MajdataPlay.Settings
 
             public const bool SlideSkipping = true;
 
+            public const bool StrictNoise = false;
+
+            public const bool FilterJudgement = false;
+
             public const RandomModeOption Random = RandomModeOption.Disabled;
 
 #if UNITY_ANDROID || UNITY_IOS

@@ -1,8 +1,4 @@
 {
-    "MAJSETTING_PROPERTY_FilterJudgement": "濾鏡改變判定區",
-    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE、FLIP、MOVE 後按最近的實際判定區判定。",
-    "MAJSETTING_PROPERTY_StrictNoise": "嚴格噪域",
-    "MAJSETTING_PROPERTY_StrictNoise_DESC": "觸碰噪域時停用相鄰判定區。",
   "Code": "zh-TW",
   "Author": "小向",
   "Translations": {
@@ -296,6 +292,8 @@
     "MAJSETTING_PROPERTY_ResolutionScale_DESC": "設定錄製影片時的實際解析度倍率。",
     "MAJSETTING_PROPERTY_AudioGain": "內錄增益",
     "MAJSETTING_PROPERTY_AudioGain_DESC": "調整錄製音量，範圍為 0（靜音）至 1。總音量只影響播放。",
+    "MAJSETTING_PROPERTY_FilterJudgement": "濾鏡改變判定區",
+    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE、FLIP、MOVE 後按最近的實際判定區判定。",
     "MAJSETTING_PROPERTY_Resolution_DESC": "不可調整",
     "MAJSETTING_PROPERTY_Rotation": "旋轉",
     "MAJSETTING_PROPERTY_Rotation_DESC": "正數為順時針旋轉，負數為逆時針旋轉。",
@@ -353,6 +351,8 @@
     "MAJSETTING_PROPERTY_Slide_DESC": "控制 Slide 的音效音量",
     "MAJSETTING_PROPERTY_StarRotation": "Star旋轉",
     "MAJSETTING_PROPERTY_StarRotation_DESC": "開啟後，Star將根據Slide的速度進行旋轉。",
+    "MAJSETTING_PROPERTY_StrictNoise": "嚴格噪域",
+    "MAJSETTING_PROPERTY_StrictNoise_DESC": "觸碰噪域時停用相鄰判定區。",
     "MAJSETTING_PROPERTY_SubDisplayOffset": "副螢幕位置偏移",
     "MAJSETTING_PROPERTY_SubDisplayOffset_DESC": "調整副顯示區域在螢幕中的位置",
     "MAJSETTING_PROPERTY_SubDisplayScale": "副螢幕縮放",

@@ -1,8 +1,4 @@
 {
-    "MAJSETTING_PROPERTY_FilterJudgement": "滤镜改变判定区",
-    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE、FLIP、MOVE 后按最近的实际判定区判定。",
-    "MAJSETTING_PROPERTY_StrictNoise": "严格噪域",
-    "MAJSETTING_PROPERTY_StrictNoise_DESC": "触碰噪域时屏蔽相邻判定区。",
   "Code": "zh-CN",
   "Author": "Majdata",
   "Translations": {
@@ -296,6 +292,8 @@
     "MAJSETTING_PROPERTY_ResolutionScale_DESC": "设定录制视频时的实际分辨率倍率",
     "MAJSETTING_PROPERTY_AudioGain": "内录增益",
     "MAJSETTING_PROPERTY_AudioGain_DESC": "调整录制音量，范围为 0（静音）至 1。总音量只影响播放。",
+    "MAJSETTING_PROPERTY_FilterJudgement": "滤镜改变判定区",
+    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE、FLIP、MOVE 后按最近的实际判定区判定。",
     "MAJSETTING_PROPERTY_Resolution_DESC": "不可调整",
     "MAJSETTING_PROPERTY_Rotation": "旋转",
     "MAJSETTING_PROPERTY_Rotation_DESC": "旋转谱面角度，正数顺时针",
@@ -353,6 +351,8 @@
     "MAJSETTING_PROPERTY_Slide_DESC": "调整Slide音效音量",
     "MAJSETTING_PROPERTY_StarRotation": "星星旋转",
     "MAJSETTING_PROPERTY_StarRotation_DESC": "星星下落时旋转",
+    "MAJSETTING_PROPERTY_StrictNoise": "严格噪域",
+    "MAJSETTING_PROPERTY_StrictNoise_DESC": "触碰噪域时屏蔽相邻判定区。",
     "MAJSETTING_PROPERTY_SubDisplayOffset": "副屏位置偏移",
     "MAJSETTING_PROPERTY_SubDisplayOffset_DESC": "微调副显示区域位置",
     "MAJSETTING_PROPERTY_SubDisplayScale": "副屏缩放",

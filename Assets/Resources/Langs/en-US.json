@@ -1,8 +1,4 @@
 {
-    "MAJSETTING_PROPERTY_FilterJudgement": "Filters move judgement areas",
-    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE, FLIP and MOVE map judgement to the nearest physical input region.",
-    "MAJSETTING_PROPERTY_StrictNoise": "Strict block areas",
-    "MAJSETTING_PROPERTY_StrictNoise_DESC": "Touching a block area disables neighbouring input regions.",
   "Code": "en-US",
   "Author": "Community",
   "Translations": {
@@ -327,6 +323,8 @@
     "MAJSETTING_PROPERTY_ResolutionScale_DESC": "Set the actual resolution scale for recording.",
     "MAJSETTING_PROPERTY_AudioGain": "Recording Gain",
     "MAJSETTING_PROPERTY_AudioGain_DESC": "Scales the recorded mix from 0 (silent) to 1. Master volume affects playback only.",
+    "MAJSETTING_PROPERTY_FilterJudgement": "Filters move judgement areas",
+    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE, FLIP and MOVE map judgement to the nearest physical input region.",
     "MAJSETTING_PROPERTY_Resolution_DESC": "Change the game's resolution",
     "MAJSETTING_PROPERTY_Rotation": "Rotation",
     "MAJSETTING_PROPERTY_Rotation_DESC": "Rotate the chart in 45-degree increments (one button). Positive is clockwise; negative is counterclockwise.",
@@ -384,6 +382,8 @@
     "MAJSETTING_PROPERTY_Slide_DESC": "Volume of Slide sound effects",
     "MAJSETTING_PROPERTY_StarRotation": "Star Rotation",
     "MAJSETTING_PROPERTY_StarRotation_DESC": "Toggle rotating Stars when approaching the ring",
+    "MAJSETTING_PROPERTY_StrictNoise": "Strict block areas",
+    "MAJSETTING_PROPERTY_StrictNoise_DESC": "Touching a block area disables neighbouring input regions.",
     "MAJSETTING_PROPERTY_SubDisplayOffset": "Sub Display Position Offset",
     "MAJSETTING_PROPERTY_SubDisplayOffset_DESC": "Adjusts the position of the secondary display area on the screen",
     "MAJSETTING_PROPERTY_SubDisplayScale": "Sub Display Scale",
