@@ -474,6 +474,22 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode.Support
             _clickFrame.GetSensorBuffer((int)area).AddRange(clickTicks);
         }
 
+        /// <summary>Adds a finger to the next frame without changing the raw states of the areas under it.</summary>
+        /// <param name="contact">The finger.</param>
+        internal void AddContact(PointerContact contact)
+        {
+            PrepareInputFrame();
+            _clickFrame.Contacts.Add(contact);
+        }
+
+        /// <summary>Selects the judge profile for notes that are spawned afterwards.</summary>
+        /// <param name="profile">The profile.</param>
+        public void SetJudgeProfile(JudgeProfileOption profile)
+        {
+            UserSettings.Judge.JudgeProfile = profile;
+            NoteManager.InitRules();
+        }
+
         /// <summary>Releases every button and sensor and invalidates clicks from the current input frame.</summary>
         public void ClearInput()
         {

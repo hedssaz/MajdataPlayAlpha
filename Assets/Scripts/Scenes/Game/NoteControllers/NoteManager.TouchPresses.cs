@@ -20,7 +20,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         internal JudgeRules Rules { get; private set; } = JudgeProfiles.Arcade;
 
         /// <summary>Reads the judge profile. The settings of a running song do not change it.</summary>
-        void InitRules()
+        internal void InitRules()
         {
             Rules = MajEnv.UserSettings is { } settings ? JudgeRules.From(settings.Judge) : JudgeProfiles.Arcade;
             _touchPresses = !USERSETTING_IS_AUTOPLAY && (Rules.HasWideAreas || Rules.SlideIntoKeys) ? new TouchPresses(Rules) : null;
