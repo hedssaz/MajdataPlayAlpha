@@ -104,9 +104,9 @@ namespace MajdataPlay.Scenes.List
         const float TagHeight = 46f;
         const float TagX = 132f;
         const float TagXWithoutMark = 54f;
-        const float OthersX = 124f;
+        const float OthersX = 126f;
         const float OthersY = 22f;
-        const float LineWidth = 132f;
+        const float LineWidth = 112f;
         const float LineHeight = 26f;
 
         TextMeshProUGUI _tag;
