@@ -110,7 +110,7 @@ namespace MajdataPlay.Editor
                 // remains alpha.0.6.2 through AlphaVersion.Name.
                 PlayerSettings.bundleVersion = "0.6.2";
                 // The second number counts the packages of the same version.
-                PlayerSettings.iOS.buildNumber = "62.5";
+                PlayerSettings.iOS.buildNumber = "62.6";
                 PlayerSettings.SetApplicationIdentifier(target, newIdentifier);
                 PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
                 PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
