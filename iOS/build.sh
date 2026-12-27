@@ -28,6 +28,7 @@ fetch_framework() { # <package> <version> <framework>
     curl -fsSL "https://api.nuget.org/v3-flatcontainer/$1/$2/$1.$2.nupkg" -o "$out/$1.nupkg"
     unzip -q "$out/$1.nupkg" "runtimes/ios/native/$3/*" -d "$out/$1"
     ditto "$out/$1/runtimes/ios/native/$3" "$frameworks/$3"
+    lipo -thin arm64 "$frameworks/$3/${3:r}" -output "$frameworks/$3/${3:r}"
     rm -r "$out/$1" "$out/$1.nupkg"
     cat > "$frameworks/$3.meta" <<META
 fileFormatVersion: 2
