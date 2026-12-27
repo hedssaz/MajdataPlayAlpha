@@ -3,6 +3,7 @@ using MajdataPlay.IO.Storage;
 using MajdataPlay.Platform.Android.Runtime.Bindings.Android.Content;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -141,6 +142,9 @@ namespace MajdataPlay
         /// <summary>Defines the chart metadata filename used by the import fixtures.</summary>
         public const string ChartFileName = "maidata.txt";
 
+        /// <summary>Defines the collection of charts without one.</summary>
+        public const string ImportCollectionName = "Import";
+
         /// <summary>Supplies the supported track filenames inspected by the production importer.</summary>
         public static readonly string[] SupportedTrackFileNames = new string[]
         {
@@ -170,13 +174,13 @@ namespace MajdataPlay
     /// <summary>Supplies the localization extension used by the production error path.</summary>
     internal static class StringExtensions
     {
-        /// <summary>Returns the translation key unchanged.</summary>
+        /// <summary>Returns the translation key followed by the format arguments.</summary>
         /// <param name="origin">The translation key.</param>
-        /// <param name="args">The ignored format arguments.</param>
-        /// <returns>The supplied key.</returns>
+        /// <param name="args">The format arguments.</param>
+        /// <returns>The key and the arguments, separated by colons.</returns>
         public static string i18n(this string origin, params object[] args)
         {
-            return origin;
+            return string.Join(':', new object[] { origin }.Concat(args));
         }
     }
 }

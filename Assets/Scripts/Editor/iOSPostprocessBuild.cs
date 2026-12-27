@@ -194,6 +194,8 @@ namespace MajdataPlay.Editor
             root.SetBoolean("LSSupportsOpeningDocumentsInPlace", true);
             root.SetBoolean("UISupportsDocumentBrowser", true);
 
+            UseMajdataPlayScene(root);
+
             string bundleId = PlayerSettings.applicationIdentifier;
             string adxUti = $"{bundleId}.adx";
             
@@ -219,6 +221,25 @@ namespace MajdataPlay.Editor
             );
 
             File.WriteAllText(plistPath, plist.WriteToString());
+        }
+
+        // In an app with scenes iOS hands opened files to the scene delegate. Unity's passes on only one URL of several.
+        private static void UseMajdataPlayScene(PlistElementDict root)
+        {
+            if (root["UIApplicationSceneManifest"]?["UISceneConfigurations"] is not PlistElementDict configurations)
+            {
+                return;
+            }
+            foreach (var scenes in configurations.values.Values)
+            {
+                foreach (var scene in scenes.AsArray().values)
+                {
+                    if (scene["UISceneDelegateClassName"]?.AsString() == "UnityScene")
+                    {
+                        scene.AsDict().SetString("UISceneDelegateClassName", "MajdataPlayScene");
+                    }
+                }
+            }
         }
 
         private static void EnsureDocumentType(

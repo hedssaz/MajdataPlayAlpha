@@ -17,6 +17,9 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+#if UNITY_IOS && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -29,6 +32,15 @@ namespace MajdataPlay.Import
         private static StorageDirectory s_importRoot = null!;
         private static ValueTask s_importTask = UniTask.CompletedTask;
         private static readonly ConcurrentQueue<PendingImport> s_pendingImportTasks = new ConcurrentQueue<PendingImport>();
+
+        /// <summary>Counts the charts copied by the running import.</summary>
+        private static int s_importedCharts = 0;
+
+        /// <summary>Collects the messages about entries of the running import that added no chart.</summary>
+        private static readonly List<string> s_problems = new();
+
+        /// <summary>Holds the names of opened files that could not be copied from their owner.</summary>
+        private static readonly ConcurrentQueue<string> s_unreadableFiles = new();
 
         /// <summary>Describes one queued import source and whether consuming it may delete the source.</summary>
         /// <remarks>
@@ -105,6 +117,14 @@ namespace MajdataPlay.Import
                 await s_pickerTask;
             }
 #endif
+#if UNITY_IOS && !UNITY_EDITOR
+            // The file that started the game is usually copied by now; OnUpdate imports it if it has to be downloaded first.
+            for (var i = 0; i < 100 && IsCopyingOpenedFiles(); i++)
+            {
+                await UniTask.Delay(50);
+            }
+            TakeOpenedFiles();
+#endif
             if (s_pendingImportTasks.Count != 0)
             {
                 s_importTask = Import();
@@ -120,8 +140,47 @@ namespace MajdataPlay.Import
                 s_pendingImportTasks.Enqueue(new PendingImport(entry, deleteSourceAfterImport: false));
             }
         }
+#if UNITY_IOS && !UNITY_EDITOR
+        /// <summary>Takes the next file that iOS opened with the game, copied into a temporary directory of its own.</summary>
+        /// <returns>The path in memory that <see cref="Free"/> releases, or null when no file is waiting.</returns>
+        [DllImport("__Internal", EntryPoint = "MajTakeOpenedFile")]
+        private static extern IntPtr TakeOpenedFile();
+
+        /// <summary>Gets whether files opened with the game are still being copied.</summary>
+        /// <returns><see langword="true"/> while a copy runs.</returns>
+        [DllImport("__Internal", EntryPoint = "MajIsCopyingOpenedFiles")]
+        [return: MarshalAs(UnmanagedType.I1)]
+        private static extern bool IsCopyingOpenedFiles();
+
+        /// <summary>Releases memory allocated by native code.</summary>
+        /// <param name="pointer">The memory to release.</param>
+        [DllImport("__Internal", EntryPoint = "MajFreeOpenedFile")]
+        private static extern void Free(IntPtr pointer);
+
+        /// <summary>Queues the files that iOS opened with the game.</summary>
+        private static void TakeOpenedFiles()
+        {
+            for (var pointer = TakeOpenedFile(); pointer != IntPtr.Zero; pointer = TakeOpenedFile())
+            {
+                var path = Marshal.PtrToStringUTF8(pointer);
+                Free(pointer);
+                MajDebug.LogInfo(nameof(ChartImporter), $"Opened file: {path}");
+                if (FileSystem.GetEntry(path) is { } entry)
+                {
+                    s_pendingImportTasks.Enqueue(new PendingImport(entry, deleteSourceAfterImport: true));
+                }
+                else
+                {
+                    s_unreadableFiles.Enqueue(Path.GetFileName(path));
+                }
+            }
+        }
+#endif
         public static void OnUpdate()
         {
+#if UNITY_IOS && !UNITY_EDITOR
+            TakeOpenedFiles();
+#endif
 #if ANDROID_RUNTIME
             if (s_pendingShortcut != ShortcutImportKind.None && s_pickerTask.IsCompleted)
             {
@@ -131,7 +190,7 @@ namespace MajdataPlay.Import
             }
 #endif
             if (SceneSwitcher.CurrentScene == MajScenes.Empty ||
-                s_pendingImportTasks.Count == 0 ||
+                (s_pendingImportTasks.Count == 0 && s_unreadableFiles.Count == 0) ||
                 !s_importTask.IsCompleted)
             {
                 return;
@@ -143,6 +202,7 @@ namespace MajdataPlay.Import
         /// A queued <c>.zip</c> or <c>.adx</c> archive is extracted as a ZIP archive, and a queued directory is walked directly.
         /// Both then follow the same layout rules: <c>&lt;chart&gt;/maidata.txt</c> becomes a chart of the <c>Import</c> collection,
         /// while <c>&lt;collection&gt;/&lt;chart&gt;/maidata.txt</c> becomes a chart of the named collection below <see cref="MajEnv.ChartDirectory"/>.
+        /// One more directory around either layout is ignored.
         /// </remarks>
         /// <returns>An operation that completes after importing the queued entries and refreshing the local chart list.</returns>
         private static async ValueTask Import()
@@ -163,10 +223,17 @@ namespace MajdataPlay.Import
                 await MajInstances.SceneSwitcher.SwitchSceneAsync("Empty", false);
                 await UniTask.Delay(300);
             }
-            s_importRoot = MajEnv.ChartDirectory.CreateDirectory("Import");
+            s_importedCharts = 0;
+            s_problems.Clear();
+            while (s_unreadableFiles.TryDequeue(out var name))
+            {
+                AddProblem("MAJTEXT_IMPORT_FAILED", name);
+            }
+            s_importRoot = MajEnv.ChartDirectory.CreateDirectory(SongStorage.ImportCollectionName);
             while (s_pendingImportTasks.TryDequeue(out var pending))
             {
                 var entry = pending.Entry;
+                var chartsBefore = s_importedCharts;
                 MajDebug.LogDebug("[ChartImporter] Got entry: " + entry.Location);
 
                 try
@@ -179,11 +246,16 @@ namespace MajdataPlay.Import
                     {
                         await ImportArchiveAsync(entry, pending.DeleteSourceAfterImport);
                     }
+                    if (s_importedCharts == chartsBefore)
+                    {
+                        AddProblem("MAJTEXT_IMPORT_NO_CHART", entry.Name);
+                    }
                 }
                 catch (Exception e)
                 {
                     // A single unreadable package must not discard the remaining queued entries.
                     MajDebug.LogError($"[ChartImporter] Import FAILED: {entry.Location}\n{e}");
+                    AddProblem("MAJTEXT_IMPORT_FAILED", entry.Name);
                 }
             }
             var progress = new Progress<string>();
@@ -200,15 +272,33 @@ namespace MajdataPlay.Import
             {
                 MajInstances.SceneSwitcher.SetLoadingText("MAJTEXT_ERR_SCAN_CHARTS_FAILED".i18n(), Color.red);
             }
+            else if (s_problems.Count != 0)
+            {
+                var message = string.Join("\n", s_problems);
+                if (s_importedCharts != 0)
+                {
+                    message = "MAJTEXT_IMPORT_DONE".i18n(s_importedCharts) + "\n" + message;
+                }
+                MajInstances.SceneSwitcher.SetLoadingText(message, Color.red);
+                await UniTask.Delay(3000);
+            }
             else
             {
-                MajInstances.SceneSwitcher.SetLoadingText(string.Empty);
+                MajInstances.SceneSwitcher.SetLoadingText("MAJTEXT_IMPORT_DONE".i18n(s_importedCharts));
             }
             await UniTask.Delay(3000);
             if (nextScene is MajScenes scene)
             {
                 await MajInstances.SceneSwitcher.SwitchSceneAsync(scene.ToString());
             }
+        }
+
+        /// <summary>Records a message about an entry that added no chart; it is shown when the import ends.</summary>
+        /// <param name="key">The localization key, whose text takes the entry's name.</param>
+        /// <param name="name">The name of the entry.</param>
+        private static void AddProblem(string key, string name)
+        {
+            s_problems.Add(key.i18n(name));
         }
 
         /// <summary>Extracts one queued archive into a private temporary directory and imports the chart layout it contains.</summary>
@@ -243,7 +333,7 @@ namespace MajdataPlay.Import
             finally
             {
                 TryDeleteDirectory(outputDirectory);
-#if UNITY_ANDROID
+#if UNITY_ANDROID || UNITY_IOS
                 if (deleteSourceAfterImport)
                 {
                     // Only a consumed temporary file is deleted; a document the user picked must survive.
@@ -283,6 +373,15 @@ namespace MajdataPlay.Import
                 await ImportChartAsync(container, s_importRoot, containerName);
                 return;
             }
+            await ImportChildrenAsync(container, isWrapped: false);
+        }
+
+        /// <summary>Imports the charts and collections of a directory that is not a chart itself.</summary>
+        /// <param name="container">The directory to inspect.</param>
+        /// <param name="isWrapped">Whether the directory was itself found inside the imported one.</param>
+        /// <returns>An operation that completes after every detected chart has been copied.</returns>
+        private static async ValueTask ImportChildrenAsync(StorageDirectory container, bool isWrapped)
+        {
             foreach (var childEntry in container.EnumerateEntries())
             {
                 if (!childEntry.IsDirectory || IsExcluded(childEntry))
@@ -296,6 +395,12 @@ namespace MajdataPlay.Import
                     continue;
                 }
                 var charts = GetChartDirectories(childDirectory);
+                if (charts.Count == 0 && !isWrapped)
+                {
+                    // Archives often hold the parent directory of the collections.
+                    await ImportChildrenAsync(childDirectory, isWrapped: true);
+                    continue;
+                }
                 if (charts.Count == 0)
                 {
                     MajDebug.LogDebug("[ChartImporter] No chart found in " + childEntry.Location);
@@ -320,6 +425,7 @@ namespace MajdataPlay.Import
             var destinationDirectory = CreateUniqueDirectory(destinationRoot, name);
             MajInstances.SceneSwitcher.SetLoadingText($"Importing...\n{name}");
             StorageDirectoryTransfer.Copy(source, destinationDirectory);
+            s_importedCharts++;
             await UniTask.Yield();
         }
 

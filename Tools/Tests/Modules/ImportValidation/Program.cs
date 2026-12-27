@@ -29,10 +29,11 @@ namespace MajdataPlay.Tests.ImportValidation
                 await TestChartNameCollisionAsync(rootPath);
                 await TestQueuedDirectoryAsync(rootPath);
                 await TestQueuedChartDirectoryAsync(rootPath);
+                await TestWrappedCollectionsAsync(rootPath);
                 await TestIgnoredLayoutsAsync(rootPath);
                 await TestUnreadableArchiveAsync(rootPath);
                 await TestOpaqueChartRootAsync(rootPath);
-                Console.WriteLine("IMPORT_VALIDATION_PASSED (9 cases)");
+                Console.WriteLine("IMPORT_VALIDATION_PASSED (10 cases)");
                 return 0;
             }
             catch (Exception exception)
@@ -177,6 +178,27 @@ namespace MajdataPlay.Tests.ImportValidation
             Console.WriteLine("PASS directory: a queued chart folder imports as one chart of the Import collection");
         }
 
+        /// <summary>Checks that one directory around the collections is ignored, but not two.</summary>
+        /// <param name="rootPath">The fixture root shared by the cases.</param>
+        /// <returns>A task that completes after the case assertions.</returns>
+        private static async Task TestWrappedCollectionsAsync(string rootPath)
+        {
+            var chartPath = PrepareCase(rootPath, "WrappedCollections");
+            var packagePath = Path.Combine(chartPath, "package");
+            WriteChart(Path.Combine(packagePath, "MaiCharts", "Coll A", "One"));
+            WriteChart(Path.Combine(packagePath, "MaiCharts", "Coll B", "Two"));
+            WriteChart(Path.Combine(packagePath, "Outer", "Inner", "Coll C", "Three"));
+
+            await ImportAsync(packagePath);
+
+            RequireChart(Path.Combine(chartPath, "Coll A", "One"));
+            RequireChart(Path.Combine(chartPath, "Coll B", "Two"));
+            Require(!NativeDirectory.Exists(Path.Combine(chartPath, "MaiCharts")), "The directory around the collections must not become a collection.");
+            Require(!NativeDirectory.Exists(Path.Combine(chartPath, "Coll C")) && !NativeDirectory.Exists(Path.Combine(chartPath, "Inner")), "Deeper layouts must be ignored.");
+            RequireNoErrors();
+            Console.WriteLine("PASS directory: collections inside one more folder import into their own names");
+        }
+
         /// <summary>Checks that non-chart and dot-prefixed entries import nothing.</summary>
         /// <param name="rootPath">The fixture root shared by the cases.</param>
         /// <returns>A task that completes after the case assertions.</returns>
@@ -199,6 +221,7 @@ namespace MajdataPlay.Tests.ImportValidation
             Require(NativeDirectory.GetDirectories(Path.Combine(chartPath, "Import")).Length == 0, "Entries without a chart file and track file must be ignored.");
             Require(!NativeDirectory.Exists(Path.Combine(chartPath, "Notes")), "A collection without any chart must not be created.");
             Require(!NativeDirectory.Exists(Path.Combine(chartPath, ".hidden")), "A dot-prefixed entry must be ignored.");
+            Require(MajInstances.SceneSwitcher.LastLoadingText == "MAJTEXT_IMPORT_NO_CHART:ignored.zip", "The player must be told that the archive holds no chart.");
             RequireNoErrors();
             Console.WriteLine("PASS archive: entries without a chart file and track file import nothing");
         }
@@ -216,6 +239,7 @@ namespace MajdataPlay.Tests.ImportValidation
             await ImportAsync(brokenPath, Path.Combine(chartPath, "valid.zip"));
 
             RequireChart(Path.Combine(chartPath, "Import", "Valid Chart"));
+            Require(MajInstances.SceneSwitcher.LastLoadingText == "MAJTEXT_IMPORT_DONE:1\nMAJTEXT_IMPORT_FAILED:broken.zip", "The player must see the result and the unreadable archive.");
             Require(MajDebug.Errors.Count == 1, "An unreadable archive must report exactly one error.");
             Require(MajDebug.Errors[0].Contains(brokenPath, StringComparison.Ordinal), "The reported error must name the unreadable archive.");
             Require(NativeDirectory.GetDirectories(MajEnv.TempDirectory.Location).Length == 0, "A failed extraction must not leave its directory behind.");

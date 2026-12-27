@@ -28,6 +28,9 @@ namespace MajdataPlay
     {
         /// <summary>Defines the metadata filename identifying a Simai chart directory.</summary>
         public const string ChartFileName = "maidata.txt";
+
+        /// <summary>Defines the collection of charts that belong to no other collection.</summary>
+        public const string ImportCollectionName = "Import";
         /// <summary>Lists the track filenames supported by the configured, dot-prefixed audio extensions.</summary>
         public static readonly string[] SupportedTrackFileNames = MajEnv.SupportedAudioFormats
             .Select(extension => "track" + extension)
@@ -949,11 +952,55 @@ namespace MajdataPlay
                                                   .SelectMany(scan => scan.Result.GetOriginSnapshot()));
                     throw;
                 }
+                var collections = scans.Select(scan => scan.Result).ToList();
+                MoveLooseCharts(rootDirectory, collections, cancellationToken);
                 progressReporter?.Report(FormatScanProgress(scanningText, 100d));
-                return scans.Select(scan => scan.Result)
-                            .OrderBy(collection => collection.Name)
-                            .ToList();
+                return collections.OrderBy(collection => collection.Name)
+                                  .ToList();
             }, cancellationToken);
+        }
+
+        /// <summary>Adds charts that lie directly in the chart root, without a collection folder, to the import collection.</summary>
+        /// <param name="rootDirectory">The chart root and its authoritative storage backend.</param>
+        /// <param name="collections">The scanned collections; those that turn out to be charts are removed.</param>
+        /// <param name="cancellationToken">Cancels parsing.</param>
+        /// <remarks>The scan sees such a chart as an empty collection, so only empty collections are examined.</remarks>
+        /// <exception cref="OperationCanceledException">Parsing was canceled.</exception>
+        private static void MoveLooseCharts(StorageDirectory rootDirectory, List<SongCollection> collections, CancellationToken cancellationToken)
+        {
+            var charts = new List<ISongDetail>();
+            for (var i = collections.Count - 1; i >= 0; i--)
+            {
+                if (collections[i].Directory is not { } directory || collections[i].GetOriginSnapshot().Length != 0)
+                {
+                    continue;
+                }
+                try
+                {
+                    var entries = directory.EnumerateEntries().ToArray();
+                    if (SongDetail.IsChartDirectory(entries))
+                    {
+                        charts.Insert(0, SongDetail.Load(directory, entries, cancellationToken));
+                        collections.RemoveAt(i);
+                    }
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    MajDebug.LogError(nameof(SongStorage), $"[MaiChart Scanner][{directory.Location}]Failed to load chart: {e}");
+                }
+            }
+            if (charts.Count == 0)
+            {
+                return;
+            }
+            var index = collections.FindIndex(collection => collection.Name == ImportCollectionName);
+            var importDirectory = index < 0 ? rootDirectory.CreateDirectory(ImportCollectionName) : collections[index].Directory!;
+            if (index >= 0)
+            {
+                charts.InsertRange(0, collections[index].GetOriginSnapshot());
+                collections.RemoveAt(index);
+            }
+            collections.Add(new SongCollection(importDirectory, ImportCollectionName, charts.ToArray()));
         }
 
         /// <summary>Formats the chart scanning status shown while local collections are scanned.</summary>

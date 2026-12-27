@@ -140,13 +140,35 @@ namespace MajdataPlay
                 MajDebug.LogError(nameof(GameManager), $"Resource check failed:\n{exception}");
             }
         }
+        /// <summary>Loads the texts and selects the saved language, or the system's when none is saved.</summary>
+        private void InitLanguage()
+        {
+            Localization.Init();
+            var availableLangs = Localization.Available;
+            if (!availableLangs.IsEmpty())
+            {
+                if (string.IsNullOrEmpty(UserSettings.Display.Language))
+                {
+                    if (Localization.SetLangByCode(Application.systemLanguage.ToLocale()))
+                    {
+                        UserSettings.Display.Language = Localization.Current.ToString();
+                    }
+                }
+                else
+                {
+                    var lang = availableLangs.Find(x => x.ToString() == UserSettings.Display.Language);
+                    if (lang is null)
+                    {
+                        lang = availableLangs.First();
+                        UserSettings.Display.Language = lang.ToString();
+                    }
+
+                    Localization.Current = lang;
+                }
+            }
+        }
         private async UniTask StartInternal()
         {
-#if !UNITY_EDITOR
-#if UNITY_IOS
-            await UniTask.DelayFrame(2); // wait UnitySendMessage
-#endif
-#endif
             await UniTask.Yield();
             var sceneSwitcher = MajInstances.SceneSwitcher;
             await sceneSwitcher.FadeInAsync();
@@ -160,13 +182,13 @@ namespace MajdataPlay
             {
                 sceneSwitcher.SetLoadingText(string.Empty);
             }
+            InitLanguage();
             await ChartImporter.OnStartAsync();
 #if UNITY_STANDALONE
             DiscordManager.Init();
 #endif
             MajInstances.RuntimeInfoDisplayer.Init();
             MajInstances.AudioManager.Init();
-            Localization.Init();
 #if UNITY_STANDALONE_WIN
             _timer = BuiltInTimeProvider.Winapi;
 #else
@@ -212,29 +234,6 @@ namespace MajdataPlay
                 await ApplyMacOSFullscreenAsync();
             }
 #endif
-
-            var availableLangs = Localization.Available;
-            if (!availableLangs.IsEmpty())
-            {
-                if (string.IsNullOrEmpty(UserSettings.Display.Language))
-                {
-                    if (Localization.SetLangByCode(Application.systemLanguage.ToLocale()))
-                    {
-                        UserSettings.Display.Language = Localization.Current.ToString();
-                    }
-                }
-                else
-                {
-                    var lang = availableLangs.Find(x => x.ToString() == UserSettings.Display.Language);
-                    if (lang is null)
-                    {
-                        lang = availableLangs.First();
-                        UserSettings.Display.Language = lang.ToString();
-                    }
-
-                    Localization.Current = lang;
-                }
-            }
 
             ApplyDisplaySettings();
 #if UNITY_EDITOR || !(UNITY_ANDROID || UNITY_IOS)
@@ -574,13 +573,6 @@ namespace MajdataPlay
 #endif
         }
 
-#if UNITY_IOS
-        [Preserve]
-        public void IOS_OnFileOpen(string tempFilePath)
-        {
-            ChartImporter.AddImportTask(tempFilePath);
-        }
-#endif
         #endregion
     }
 }
