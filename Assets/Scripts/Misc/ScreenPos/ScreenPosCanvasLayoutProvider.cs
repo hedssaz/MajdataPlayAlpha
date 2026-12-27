@@ -43,6 +43,16 @@ namespace MajdataPlay
         private Vector2 _baseReferenceResolution;
 
         /// <summary>
+        /// The seconds in which the column moves in or out.
+        /// </summary>
+        private const float ColumnMoveDuration = 0.25f;
+
+        /// <summary>
+        /// How far the column has moved in, from 0 to 1.
+        /// </summary>
+        private float _columnPosition;
+
+        /// <summary>
         /// The input used for the current <see cref="Layout"/>.
         /// </summary>
         private ScreenPosCanvasLayoutInput _lastInput;
@@ -101,8 +111,11 @@ namespace MajdataPlay
         /// <returns>The layout input.</returns>
         private ScreenPosCanvasLayoutInput CreateInput(int screenWidth, int screenHeight, RenderingOptions renderingOptions)
         {
+            MoveColumn(
+                renderingOptions.LandscapeSubDisplay || IsColumnRequired(),
+                !HasLayout || screenWidth != _lastInput.ScreenWidth || screenHeight != _lastInput.ScreenHeight);
             var arrangement = renderingOptions.FitDisplaysToScreen
-                ? ScreenPosCanvasLayout.SelectArrangement(screenWidth, screenHeight, renderingOptions.LandscapeSubDisplay || IsColumnRequired())
+                ? ScreenPosCanvasLayout.SelectArrangement(screenWidth, screenHeight, _columnPosition > 0f)
                 : ScreenArrangement.Cabinet;
             var isLandscape = arrangement is ScreenArrangement.Circle or ScreenArrangement.CircleAndColumn;
             return new ScreenPosCanvasLayoutInput(
@@ -115,7 +128,20 @@ namespace MajdataPlay
                 renderingOptions.SubDisplayOffset,
                 renderingOptions.SubDisplayScale,
                 arrangement,
-                Screen.safeArea);
+                Screen.safeArea,
+                arrangement == ScreenArrangement.CircleAndColumn ? Mathf.SmoothStep(0f, 1f, _columnPosition) : 1f);
+        }
+
+        /// <summary>
+        /// Moves the column in or out, so that the circle does not jump when a scene shows or hides it.
+        /// </summary>
+        /// <param name="isShown">Whether the column belongs on the screen.</param>
+        /// <param name="isImmediate">Whether it moves at once because the screen changed.</param>
+        private void MoveColumn(bool isShown, bool isImmediate)
+        {
+            // A long frame while a scene loads must not skip the movement.
+            var step = isImmediate ? 1f : Mathf.Min(Time.unscaledDeltaTime, 1f / 30f) / ColumnMoveDuration;
+            _columnPosition = Mathf.MoveTowards(_columnPosition, isShown ? 1f : 0f, step);
         }
 
         /// <summary>

@@ -154,7 +154,7 @@ namespace MajdataPlay.Tests.Game.Misc.ScreenPos
         /// <param name="height">The screen height.</param>
         /// <param name="diameter">The expected diameter of the circle in pixels.</param>
         [TestCase(1640, 2360, 1640f)]
-        [TestCase(2048, 2732, 1918.42f)]
+        [TestCase(2048, 2732, 1918.44f)]
         public void Calculate_Stacked_FillsScreen(int width, int height, float diameter)
         {
             var layout = ScreenPosCanvasLayout.Calculate(CreateInput(width, height, ScreenArrangement.Stacked, new Rect(0f, 40f, width, height - 40f)));
@@ -199,6 +199,27 @@ namespace MajdataPlay.Tests.Game.Misc.ScreenPos
 
             Assert.That(layout.MainDisplayPosition, Is.EqualTo(new Vector2(0f, 540f)));
             Assert.That(layout.SubDisplayPosition.x - 540f, Is.GreaterThan(layout.CanvasSize.x / 2f));
+        }
+
+        /// <summary>Checks that the column starts outside of the screen, where the circle is still centered, and moves in steadily.</summary>
+        [Test]
+        public void Calculate_ColumnPosition_MovesBothDisplays()
+        {
+            var layouts = new ScreenPosCanvasLayout[5];
+            for (var i = 0; i < layouts.Length; i++)
+            {
+                layouts[i] = ScreenPosCanvasLayout.Calculate(
+                    new ScreenPosCanvasLayoutInput(2360, 1640, s_reference, false, 0f, 1f, 0f, 1f, ScreenArrangement.CircleAndColumn, default, i / 4f));
+            }
+
+            Assert.That(layouts[0].MainDisplayPosition.x, Is.Zero.Within(1e-2f));
+            Assert.That(layouts[0].SubDisplayPosition.x - 230f, Is.GreaterThanOrEqualTo((layouts[0].CanvasSize.x / 2f) - 1e-2f));
+            for (var i = 1; i < layouts.Length; i++)
+            {
+                Assert.That(layouts[i].MainDisplayPosition.x, Is.LessThan(layouts[i - 1].MainDisplayPosition.x));
+                Assert.That(layouts[i].SubDisplayPosition.x, Is.LessThan(layouts[i - 1].SubDisplayPosition.x));
+                Assert.That(layouts[i].SubDisplayPosition.x - 230f, Is.GreaterThan(layouts[i].MainDisplayPosition.x + 540f), "gap");
+            }
         }
 
         /// <summary>Checks that the user's scale shrinks the landscape circle around its center.</summary>

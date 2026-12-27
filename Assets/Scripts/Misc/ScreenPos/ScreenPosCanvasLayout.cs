@@ -297,8 +297,10 @@ namespace MajdataPlay
                 const float mainWidth = MainDisplayWidth + ColumnGap;
                 columnScale = Mathf.Min(1f, (safeRight - safeLeft - mainWidth) / ColumnSize.x);
                 var columnLeft = safeRight - (ColumnSize.x * columnScale);
-                mainCenterX = Mathf.Min(mainCenterX, columnLeft - ColumnGap - (MainDisplayWidth / 2f));
-                columnCenterX = (mainCenterX + (MainDisplayWidth / 2f) + ColumnGap + safeRight) / 2f;
+                var mainTargetX = Mathf.Min(mainCenterX, columnLeft - ColumnGap - (MainDisplayWidth / 2f));
+                var columnTargetX = (mainTargetX + (MainDisplayWidth / 2f) + ColumnGap + safeRight) / 2f;
+                mainCenterX = Mathf.Lerp(mainCenterX, mainTargetX, input.ColumnPosition);
+                columnCenterX = Mathf.Lerp(width + (ColumnSize.x * columnScale / 2f), columnTargetX, input.ColumnPosition);
             }
 
             var mainScale = 1f;

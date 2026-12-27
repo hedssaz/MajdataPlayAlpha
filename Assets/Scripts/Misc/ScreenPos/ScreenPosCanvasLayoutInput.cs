@@ -60,6 +60,11 @@ namespace MajdataPlay
         public Rect SafeArea { get; }
 
         /// <summary>
+        /// Gets how far the column of <see cref="ScreenArrangement.CircleAndColumn"/> has moved in: 0 is outside of the screen, 1 is its place.
+        /// </summary>
+        public float ColumnPosition { get; }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="ScreenPosCanvasLayoutInput"/> struct.
         /// </summary>
         /// <param name="screenWidth">The screen width in pixels.</param>
@@ -72,6 +77,7 @@ namespace MajdataPlay
         /// <param name="subDisplayScale">The scale of the sub display.</param>
         /// <param name="arrangement">The arrangement of the main display and the sub display.</param>
         /// <param name="safeArea">The usable part of the screen in pixels; an empty rectangle means the whole screen.</param>
+        /// <param name="columnPosition">How far the column has moved in, from 0 to 1.</param>
         public ScreenPosCanvasLayoutInput(int screenWidth,
                                           int screenHeight,
                                           Vector2 baseReferenceResolution,
@@ -81,7 +87,8 @@ namespace MajdataPlay
                                           float subDisplayOffset,
                                           float subDisplayScale,
                                           ScreenArrangement arrangement = ScreenArrangement.Cabinet,
-                                          Rect safeArea = default)
+                                          Rect safeArea = default,
+                                          float columnPosition = 1f)
         {
             ScreenWidth = screenWidth;
             ScreenHeight = screenHeight;
@@ -93,6 +100,7 @@ namespace MajdataPlay
             SubDisplayScale = subDisplayScale;
             Arrangement = arrangement;
             SafeArea = safeArea.width > 0f && safeArea.height > 0f ? safeArea : new Rect(0f, 0f, screenWidth, screenHeight);
+            ColumnPosition = columnPosition;
         }
 
         /// <summary>
@@ -115,7 +123,8 @@ namespace MajdataPlay
                    SafeArea.xMin.Equals(other.SafeArea.xMin) &&
                    SafeArea.yMin.Equals(other.SafeArea.yMin) &&
                    SafeArea.width.Equals(other.SafeArea.width) &&
-                   SafeArea.height.Equals(other.SafeArea.height);
+                   SafeArea.height.Equals(other.SafeArea.height) &&
+                   ColumnPosition.Equals(other.ColumnPosition);
         }
 
         /// <summary>
@@ -149,6 +158,7 @@ namespace MajdataPlay
             hash.Add(SafeArea.yMin);
             hash.Add(SafeArea.width);
             hash.Add(SafeArea.height);
+            hash.Add(ColumnPosition);
             return hash.ToHashCode();
         }
     }
