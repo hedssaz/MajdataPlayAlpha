@@ -1,5 +1,6 @@
 #nullable enable
 using MajdataPlay.Diagnostics;
+using MajdataPlay.Scenes.Game;
 using MajdataPlay.Settings;
 using UnityEngine;
 using UnityEngine.UI;
@@ -61,6 +62,11 @@ namespace MajdataPlay
             {
                 return;
             }
+            var fitsScreen = renderingOptions.FitDisplaysToScreen;
+            // A song keeps the orientation it was started in.
+            DeviceOrientation.Apply(
+                fitsScreen ? renderingOptions.ScreenOrientation : ScreenOrientationOption.Portrait,
+                fitsScreen && Majdata<GamePlayManager>.Instance != null);
             var screenWidth = Screen.width;
             var screenHeight = Screen.height;
             if (screenWidth <= 0 || screenHeight <= 0)
@@ -79,7 +85,10 @@ namespace MajdataPlay
             Layout = layout;
             HasLayout = true;
             Version++;
-            renderingOptions.MainScreenCachedScreenCenterY = layout.ScreenCenterY;
+            if (layout.Arrangement == ScreenArrangement.Cabinet)
+            {
+                renderingOptions.MainScreenCachedScreenCenterY = layout.ScreenCenterY;
+            }
             MajDebug.LogDebug(nameof(ScreenPosCanvasLayoutProvider), $"Layout v{Version}: screen {screenWidth}x{screenHeight}, reference resolution {layout.ReferenceResolution}");
         }
 
@@ -92,15 +101,30 @@ namespace MajdataPlay
         /// <returns>The layout input.</returns>
         private ScreenPosCanvasLayoutInput CreateInput(int screenWidth, int screenHeight, RenderingOptions renderingOptions)
         {
+            var arrangement = renderingOptions.FitDisplaysToScreen
+                ? ScreenPosCanvasLayout.SelectArrangement(screenWidth, screenHeight, renderingOptions.LandscapeSubDisplay || IsColumnRequired())
+                : ScreenArrangement.Cabinet;
+            var isLandscape = arrangement is ScreenArrangement.Circle or ScreenArrangement.CircleAndColumn;
             return new ScreenPosCanvasLayoutInput(
                 screenWidth,
                 screenHeight,
                 _baseReferenceResolution,
                 renderingOptions.MainScreenTransform,
-                renderingOptions.MainScreenOffset,
-                renderingOptions.MainScreenScale,
+                isLandscape ? renderingOptions.LandscapeMainScreenOffset : renderingOptions.MainScreenOffset,
+                isLandscape ? renderingOptions.LandscapeMainScreenScale : renderingOptions.MainScreenScale,
                 renderingOptions.SubDisplayOffset,
-                renderingOptions.SubDisplayScale);
+                renderingOptions.SubDisplayScale,
+                arrangement,
+                Screen.safeArea);
+        }
+
+        /// <summary>
+        /// Gets whether the current scene has information or controls in the sub display that the player needs.
+        /// </summary>
+        /// <returns><see langword="true"/> for the song list, which opens the search there, and for the result.</returns>
+        private static bool IsColumnRequired()
+        {
+            return SceneSwitcher.CurrentScene is MajScenes.List or MajScenes.Result;
         }
     }
 }

@@ -167,6 +167,65 @@ namespace MajdataPlay.Tests.Game.IO
             Assert.That(result.Raw & (1UL << 9), Is.EqualTo(1UL << 9));
         }
 
+        /// <summary>Checks that touching the secondary screen beside the ring does not press the ring behind it.</summary>
+        [Test]
+        public void PositionToSensorState_SubScreenBesideRing_PressesSelectOnly()
+        {
+            ScreenTouchMapper.SubScreenEdge = new Vector4(5f, 5.4f, 9f, 3.4f);
+
+            var result = Map(ScreenPoint(5.3f, 5.3f));
+
+            Assert.That(result.Buttons[9], Is.True);
+            Assert.That(result.Buttons.AsSpan(0, 8).ToArray(), Is.All.False);
+            Assert.That(result.Raw & 0xFFFUL, Is.EqualTo(1UL << 9));
+        }
+
+        /// <summary>
+        /// Checks that a touch reports the sensor whose area is drawn there. The canvas places the area by the layout and the
+        /// mapper reads it through the camera, so both must agree for every screen and every display setting.
+        /// </summary>
+        /// <param name="width">The screen width.</param>
+        /// <param name="height">The screen height.</param>
+        /// <param name="offset">The main display offset.</param>
+        /// <param name="scale">The main display scale.</param>
+        /// <param name="arrangement">The arrangement of the displays.</param>
+        [TestCase(1640, 2360, 0f, 1f, ScreenArrangement.Stacked)]
+        [TestCase(2048, 2732, 0.2f, 0.9f, ScreenArrangement.Stacked)]
+        [TestCase(2360, 1640, 0f, 1f, ScreenArrangement.Circle)]
+        [TestCase(2732, 2048, 0.2f, 0.8f, ScreenArrangement.Circle)]
+        [TestCase(2360, 1640, 0f, 1f, ScreenArrangement.CircleAndColumn)]
+        [TestCase(2622, 1206, -0.3f, 0.9f, ScreenArrangement.CircleAndColumn)]
+        public void PositionToSensorState_FittedDisplays_MatchCanvas(int width, int height, float offset, float scale, ScreenArrangement arrangement)
+        {
+            var safeArea = new Rect(0.05f * width, 0.04f * height, 0.9f * width, 0.96f * height);
+            var layout = ScreenPosCanvasLayout.Calculate(new ScreenPosCanvasLayoutInput(width, height, new Vector2(1080f, 1920f),
+                true, offset, scale, 0f, 1f, arrangement, safeArea));
+            var center = layout.ScreenCenterFromMainDisplay / 100f;
+            var camera = _objects.Create("FittedCamera").AddComponent<Camera>();
+            camera.transform.position = new Vector3(center.x, center.y, -10f);
+            camera.orthographic = true;
+            camera.orthographicSize = layout.CanvasSize.y / 200f;
+            camera.targetTexture = _objects.Track(new RenderTexture(width, height, 0));
+            camera.enabled = false;
+
+            // The written block covers (-2, 1.5) to (-1, 2.5); probe just inside and outside of each edge.
+            foreach (var (x, y, expected) in new[]
+                     {
+                         (-1.5f, 2f, true), (-1.8f, 1.7f, true), (-1.2f, 2.3f, true),
+                         (-2.3f, 2f, false), (-0.7f, 2f, false), (-1.5f, 1.2f, false), (-1.5f, 2.8f, false)
+                     })
+            {
+                var canvas = layout.MainDisplayPosition + (new Vector2(x, y) * 100f);
+                var pixels = width / layout.CanvasSize.x;
+                var screen = new Vector3((canvas.x * pixels) + (width / 2f), canvas.y * pixels, 0f);
+
+                var sensors = Map(screen, camera).Sensors;
+
+                Assert.That(sensors[WrittenSensor], Is.EqualTo(expected), $"{x}, {y}");
+            }
+            camera.targetTexture = null;
+        }
+
         /// <summary>Checks that the gameplay enhancement turns a sensor touch into a sensor-only pointer.</summary>
         [Test]
         public void PositionToSensorState_Enhancement_MarksSensorOnly()
@@ -283,14 +342,15 @@ namespace MajdataPlay.Tests.Game.IO
 
         /// <summary>Maps one screen position with no touch radius.</summary>
         /// <param name="position">The screen position.</param>
+        /// <param name="camera">The camera that shows the play area, or <see langword="null"/> for the square one of this fixture.</param>
         /// <returns>The sensor and button states, the raw position data and the sensor-only flag.</returns>
-        private (bool[] Sensors, bool[] Buttons, ulong Raw, bool SensorOnly) Map(Vector3 position)
+        private (bool[] Sensors, bool[] Buttons, ulong Raw, bool SensorOnly) Map(Vector3 position, Camera? camera = null)
         {
             var sensors = new bool[35];
             var buttons = new bool[12];
             var raw = 0UL;
             var sensorOnly = false;
-            ScreenTouchMapper.PositionToSensorState(sensors, buttons, _camera, position, 0f, ref raw, ref sensorOnly);
+            ScreenTouchMapper.PositionToSensorState(sensors, buttons, camera != null ? camera : _camera, position, 0f, ref raw, ref sensorOnly);
             return (sensors, buttons, raw, sensorOnly);
         }
 

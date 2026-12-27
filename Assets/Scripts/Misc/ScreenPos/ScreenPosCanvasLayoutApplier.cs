@@ -42,6 +42,31 @@ namespace MajdataPlay
         private const string SubCoverTopName = "Sub_Cover_Top";
 
         /// <summary>
+        /// The name of the black frame around the 1080x1920 portrait layout; only <c>GlobalCanvas</c> has it.
+        /// </summary>
+        private const string EdgeName = "EdgeCanvas";
+
+        /// <summary>
+        /// The name of the part of the frame above the displays.
+        /// </summary>
+        private const string EdgeTopName = "UpCanvas";
+
+        /// <summary>
+        /// The distance from the center of the main display to the frame above it in landscape.
+        /// </summary>
+        private const float LandscapeEdgeTop = 540f;
+
+        /// <summary>
+        /// The scale of the frame in landscape, which makes it overlap the main display by a pixel.
+        /// </summary>
+        private const float LandscapeEdgeScale = 0.998f;
+
+        /// <summary>
+        /// The distance of a column from the camera relative to its canvas, which brings it in front of the opaque black frame.
+        /// </summary>
+        private const float ColumnDistance = 0.1f;
+
+        /// <summary>
         /// The version used before any layout has been applied.
         /// </summary>
         private const int NotAppliedVersion = -1;
@@ -84,6 +109,36 @@ namespace MajdataPlay
         private RectTransform? _subCoverTop;
 
         /// <summary>
+        /// The black frame around the displays, or <see langword="null"/> if this canvas has none.
+        /// </summary>
+        private RectTransform? _edge;
+
+        /// <summary>
+        /// The part of the frame above the displays, or <see langword="null"/> if this canvas has none.
+        /// </summary>
+        private RectTransform? _edgeTop;
+
+        /// <summary>
+        /// This canvas.
+        /// </summary>
+        private Canvas? _canvas;
+
+        /// <summary>
+        /// The positions of the frame while the displays are stacked.
+        /// </summary>
+        private (Vector2 Edge, Vector2 EdgeTop) _stacked;
+
+        /// <summary>
+        /// The parts of the sub display while they are arranged as a column.
+        /// </summary>
+        private SubDisplayColumn? _column;
+
+        /// <summary>
+        /// Whether the main display was last placed in the middle of a wide screen.
+        /// </summary>
+        private bool _isLandscape;
+
+        /// <summary>
         /// The <see cref="ScreenPosCanvasLayoutProvider.Version"/> that was last applied.
         /// </summary>
         private int _appliedVersion = NotAppliedVersion;
@@ -91,12 +146,15 @@ namespace MajdataPlay
         private void Awake()
         {
             var root = transform;
+            _canvas = GetComponent<Canvas>();
             _canvasScaler = GetComponent<CanvasScaler>();
             _mainDisplay = FindPart(root, MainDisplayName);
             _subDisplay = FindPart(root, SubDisplayName);
             _subCover = FindPart(root, SubCoverName);
             _subCoverBottom = FindPart(root, SubCoverBottomName);
             _subCoverTop = FindPart(root, SubCoverTopName);
+            _edge = FindPart(root, EdgeName);
+            _edgeTop = _edge != null ? FindPart(_edge, EdgeTopName) : null;
         }
 
         private void LateUpdate()
@@ -107,13 +165,16 @@ namespace MajdataPlay
                 return;
             }
             var version = provider.Version;
-            if (version == _appliedVersion)
+            if (version != _appliedVersion)
             {
-                return;
+                Apply(provider.Layout);
+                _appliedVersion = version;
             }
-
-            Apply(provider.Layout);
-            _appliedVersion = version;
+            if (_column is not null)
+            {
+                // Unity scales the canvas later, so the depth is only right from the next frame on.
+                SetDepth((ColumnDistance - 1f) * _canvas!.planeDistance);
+            }
         }
 
         /// <summary>
@@ -137,6 +198,75 @@ namespace MajdataPlay
             ApplyCover(_subCover, layout.SubCover, canvasSize);
             ApplyCover(_subCoverBottom, layout.SubCoverBottom, canvasSize);
             ApplyCover(_subCoverTop, layout.SubCoverTop, canvasSize);
+            ApplyEdge(layout);
+            ApplyColumn(layout);
+        }
+
+        /// <summary>
+        /// Centers the black frame on the main display of a wide screen and moves it back otherwise.
+        /// </summary>
+        /// <param name="layout">The layout to apply.</param>
+        private void ApplyEdge(in ScreenPosCanvasLayout layout)
+        {
+            var isLandscape = layout.Arrangement is ScreenArrangement.Circle or ScreenArrangement.CircleAndColumn;
+            var isChanged = isLandscape != _isLandscape;
+            _isLandscape = isLandscape;
+            if (_edge == null || _edgeTop == null)
+            {
+                return;
+            }
+            if (isLandscape)
+            {
+                if (isChanged)
+                {
+                    _stacked.Edge = _edge.anchoredPosition;
+                    _stacked.EdgeTop = _edgeTop.anchoredPosition;
+                }
+                ApplyDisplay(_edge, layout.MainDisplayPosition, LandscapeEdgeScale, layout.CanvasSize);
+                _edgeTop.anchoredPosition = new Vector2(0f, LandscapeEdgeTop + (_edgeTop.rect.height / 2f));
+            }
+            else if (isChanged)
+            {
+                _edge.anchoredPosition = _stacked.Edge;
+                _edgeTop.anchoredPosition = _stacked.EdgeTop;
+            }
+        }
+
+        /// <summary>
+        /// Arranges the sub display as a column in front of the black frame, or restores it.
+        /// </summary>
+        /// <param name="layout">The layout to apply.</param>
+        private void ApplyColumn(in ScreenPosCanvasLayout layout)
+        {
+            if (_subDisplay == null || _canvas == null)
+            {
+                return;
+            }
+            var isColumn = layout.Arrangement == ScreenArrangement.CircleAndColumn;
+            if (isColumn && _column is null)
+            {
+                _column = new SubDisplayColumn(_subDisplay);
+            }
+            else if (!isColumn && _column is not null)
+            {
+                _column.Restore();
+                _column = null;
+            }
+            if (!isColumn)
+            {
+                SetDepth(0f);
+            }
+        }
+
+        /// <summary>
+        /// Moves the sub display along the view direction.
+        /// </summary>
+        /// <param name="depth">The distance behind this canvas in world units.</param>
+        private void SetDepth(float depth)
+        {
+            var position = _subDisplay!.localPosition;
+            position.z = depth / transform.localScale.z;
+            _subDisplay.localPosition = position;
         }
 
         /// <summary>

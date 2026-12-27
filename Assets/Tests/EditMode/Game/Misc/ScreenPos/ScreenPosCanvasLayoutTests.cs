@@ -212,7 +212,7 @@ namespace MajdataPlay.Tests.Game.Misc.ScreenPos
             Assert.That(layout.MainDisplayPosition.y, Is.EqualTo(1080f).Within(1e-2f));
         }
 
-        /// <summary>Creates an input without user settings.</summary>
+        /// <summary>Creates an input with the default settings.</summary>
         /// <param name="width">The screen width.</param>
         /// <param name="height">The screen height.</param>
         /// <param name="arrangement">The arrangement to calculate.</param>
@@ -220,7 +220,9 @@ namespace MajdataPlay.Tests.Game.Misc.ScreenPos
         /// <returns>The layout input.</returns>
         private static ScreenPosCanvasLayoutInput CreateInput(int width, int height, ScreenArrangement arrangement, Rect safeArea)
         {
-            return new ScreenPosCanvasLayoutInput(width, height, s_reference, true, 0f, 1f, 0f, 1f, arrangement, safeArea);
+            // The defaults on a mobile device.
+            var offset = arrangement == ScreenArrangement.Stacked ? 1f : 0f;
+            return new ScreenPosCanvasLayoutInput(width, height, s_reference, true, offset, 1f, 0f, 1f, arrangement, safeArea);
         }
 
         /// <summary>Checks the conversion of a layout pivot position into an anchored position.</summary>

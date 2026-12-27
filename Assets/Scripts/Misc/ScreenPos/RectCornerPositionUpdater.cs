@@ -13,6 +13,7 @@ namespace MajdataPlay
     public class RectCornerPositionUpdater: MonoBehaviour
     {
         const int FRAME_DELAY = 6;
+        const int REFRESH_FRAME = FRAME_DELAY + 1;
         // 脏检测（避免每帧重复计算）
         [SerializeField]
         [ReadOnlyField]
@@ -96,15 +97,19 @@ namespace MajdataPlay
                 _lastScreenHeight = screenHeight;
                 _lastLayoutVersion = layoutVersion;
                 // Provider (140), appliers (150), and camera mover (100) run first.
-                // Wait one stable frame so CanvasScaler.Update can consume the new reference resolution.
+                // CanvasScaler.Update takes the new reference resolution in the next frame, but Unity resizes the canvas after LateUpdate.
                 _frameCount = FRAME_DELAY;
                 return;
             }
-            if (_frameCount == FRAME_DELAY)
+            if (_frameCount > REFRESH_FRAME)
             {
-                _frameCount++;
+                return;
+            }
+            if (_frameCount == REFRESH_FRAME)
+            {
                 RefreshCornersPosition();
             }
+            _frameCount++;
         }
         void RefreshCornersPosition()
         {

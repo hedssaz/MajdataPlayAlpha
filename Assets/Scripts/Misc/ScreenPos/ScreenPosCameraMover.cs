@@ -52,8 +52,10 @@ namespace MajdataPlay
         [SerializeField]
         [ReadOnlyField]
         bool _lastTransformDisplay;
-        
-        
+
+        // 按统一布局取景时应用过的版本；使用街机布局时为 -1。
+        int _layoutVersion = -1;
+
         void Awake()
         {
             _renderingOptions = MajEnv.SystemSettings?.Rendering;
@@ -102,6 +104,32 @@ namespace MajdataPlay
             }
         }
 
+        // 街机布局以外的排列直接按统一布局取景，使世界原点落在主屏圆心。返回 false 表示应使用街机布局的逻辑。
+        bool TryApplyLayout()
+        {
+            var provider = Majdata<ScreenPosCanvasLayoutProvider>.Instance;
+            if (provider == null || !provider.HasLayout || provider.Layout.Arrangement == ScreenArrangement.Cabinet)
+            {
+                if (_layoutVersion != -1)
+                {
+                    _layoutVersion = -1;
+                    _screenWidth = 0;
+                }
+                return false;
+            }
+            if (_layoutVersion == provider.Version)
+            {
+                return true;
+            }
+            _layoutVersion = provider.Version;
+            var layout = provider.Layout;
+            var worldPerUnit = _baseOrthographicSize * 2f / ReferenceHeight;
+            var center = layout.ScreenCenterFromMainDisplay * worldPerUnit;
+            _transform.position = new Vector3(center.x, center.y, -10f);
+            _cam.orthographicSize = layout.CanvasSize.y / 2f * worldPerUnit;
+            return true;
+        }
+
         void ApplyTransform()
         {
             if (_lastTransformDisplay)
@@ -148,6 +176,10 @@ namespace MajdataPlay
                     goto case FLAG_INITED;
                 case FLAG_INITED:
                     {
+                        if (TryApplyLayout())
+                        {
+                            return;
+                        }
                         bool screenChanged = RefreshScreenLayout();
                         var transformDisplay = _lastTransformDisplay;
                         _lastTransformDisplay = _renderingOptions!.MainScreenTransform;

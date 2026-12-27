@@ -29,7 +29,7 @@ internal static class CornerUpdaterValidation
         awake();
         var order = type.GetCustomAttribute<DefaultExecutionOrder>()!;
         Check(order.Order > 150, "corner publication follows layout provider and appliers", ref assertions);
-        for (var i = 0; i < 7; i++)
+        for (var i = 0; i < 8; i++)
         {
             lateUpdate();
         }
@@ -41,10 +41,12 @@ internal static class CornerUpdaterValidation
         Screen.height = 2400;
         lateUpdate();
         Check(rectangle.Reads == 1, "screen-only resize schedules rather than reading old corners", ref assertions);
+        lateUpdate();
+        Check(rectangle.Reads == 1, "the frame in which Unity has yet to resize the canvas is skipped", ref assertions);
         rectangle.Bounds = new Rect(-5f, 12f, 10f, 4f);
         lateUpdate();
         Check(rectangle.Reads == 2 && InputManager.SubScreenEdge.y == 16f,
-            "next stable frame updates sub-display input after resize", ref assertions);
+            "second stable frame updates sub-display input after resize", ref assertions);
 
         provider.Version++;
         lateUpdate();
@@ -54,10 +56,12 @@ internal static class CornerUpdaterValidation
         lateUpdate();
         Check(rectangle.Reads == 2, "consecutive layout changes postpone stale publication", ref assertions);
         lateUpdate();
+        lateUpdate();
         Check(rectangle.Reads == 3 && InputManager.SubScreenEdge.y == 18f,
             "latest provider layout publishes after it settles", ref assertions);
 
         MajEnv.SystemSettings.Rendering.MainScreenScale = 0.8f;
+        lateUpdate();
         lateUpdate();
         rectangle.Bounds = new Rect(-4f, 11f, 8f, 3f);
         lateUpdate();

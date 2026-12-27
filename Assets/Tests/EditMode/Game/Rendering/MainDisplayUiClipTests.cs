@@ -75,6 +75,18 @@ namespace MajdataPlay.Tests.Game.Rendering
             Assert.That(_main.localScale, Is.EqualTo(originalScale));
         }
 
+        /// <summary>Checks that a secondary display beside the circle does not cut off its upper part.</summary>
+        [Test]
+        public void SecondaryDisplayBesideMainDisplay_DoesNotClip()
+        {
+            _sub.localScale = new Vector3(0.5f, 0.5f, 1f);
+            _sub.anchoredPosition = new Vector2(700f, 967f);
+
+            MainDisplayUiClip.EnsureFor(CreateImage(_main));
+
+            Assert.That(_main.GetComponent<RectMask2D>().padding, Is.EqualTo(Vector4.zero));
+        }
+
         /// <summary>Checks world-corner sampling supports secondary-display scale and axis mirroring.</summary>
         /// <param name="scaleX">The secondary display's horizontal scale.</param>
         /// <param name="scaleY">The secondary display's vertical scale.</param>

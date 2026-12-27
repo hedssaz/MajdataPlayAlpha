@@ -301,6 +301,14 @@ namespace MajdataPlay.Settings
         public bool Topmost { get; set; } = SettingDefaults.Rendering.Topmost;
 #endif
 
+        public bool FitDisplaysToScreen { get; set; } = SettingDefaults.Rendering.FitDisplaysToScreen;
+
+#if UNITY_STANDALONE
+        [HideInSettingUI]
+#endif
+        [ShowInSettingUIWhen(nameof(FitDisplaysToScreen), true)]
+        public ScreenOrientationOption ScreenOrientation { get; set; } = SettingDefaults.Rendering.ScreenOrientation;
+
         public bool MainScreenTransform { get; set; } = SettingDefaults.Rendering.MainScreenTransform;
 
         [Step("0.01")]
@@ -320,6 +328,19 @@ namespace MajdataPlay.Settings
 
         [Step("0.01")]
         public float SubDisplayScale { get; set; } = SettingDefaults.Rendering.SubDisplayScale;
+
+        [ShowInSettingUIWhen(nameof(FitDisplaysToScreen), true)]
+        public bool LandscapeSubDisplay { get; set; } = SettingDefaults.Rendering.LandscapeSubDisplay;
+
+        [Step("0.01")]
+        [Range("0.05", "1.5")]
+        [ShowInSettingUIWhen(nameof(FitDisplaysToScreen), true)]
+        public float LandscapeMainScreenScale { get; set; } = SettingDefaults.Rendering.LandscapeMainScreenScale;
+
+        [Step("0.01")]
+        [Range("-1", "1")]
+        [ShowInSettingUIWhen(nameof(FitDisplaysToScreen), true)]
+        public float LandscapeMainScreenOffset { get; set; } = SettingDefaults.Rendering.LandscapeMainScreenOffset;
 
         public GameplayScreenRotationAngleOption GameplayScreenRotationAngle { get; set; } = SettingDefaults.Rendering.GameplayScreenRotationAngle;
 

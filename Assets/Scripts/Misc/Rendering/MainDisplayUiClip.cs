@@ -107,12 +107,19 @@ namespace MajdataPlay.Rendering
                 _sub.GetWorldCorners(_corners);
                 var worldToMain = _main.worldToLocalMatrix;
                 var lowerEdge = float.PositiveInfinity;
+                var leftEdge = float.PositiveInfinity;
                 foreach (var corner in _corners)
                 {
-                    lowerEdge = Mathf.Min(lowerEdge, worldToMain.MultiplyPoint3x4(corner).y);
+                    var position = worldToMain.MultiplyPoint3x4(corner);
+                    lowerEdge = Mathf.Min(lowerEdge, position.y);
+                    leftEdge = Mathf.Min(leftEdge, position.x);
                 }
                 var rect = _main.rect;
-                padding.w = Mathf.Max(padding.w, Mathf.Clamp(rect.yMax - lowerEdge, 0f, rect.height));
+                // In landscape the sub display is beside the circle, which needs no clipping.
+                if (leftEdge < rect.center.x)
+                {
+                    padding.w = Mathf.Max(padding.w, Mathf.Clamp(rect.yMax - lowerEdge, 0f, rect.height));
+                }
             }
             if (_mask.padding != padding)
             {

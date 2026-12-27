@@ -222,7 +222,9 @@ namespace MajdataPlay.IO
                 buttonStates[9] |= true;
                 newP |= 1UL << 9;
             }
-            if(radToCenter > _lastTouchButtonRingEdge)
+            // In landscape the secondary screen is beside the ring, so touching it must not press the ring too.
+            var isBesideRing = isInSubScreenRect && subScreenEdge.x > 0f;
+            if(radToCenter > _lastTouchButtonRingEdge && !isBesideRing)
             {
                 const float SENSOR_GROUP_A_DEG = 14.5f;
                 const float SENSOR_GROUP_D_DEG = 8f;

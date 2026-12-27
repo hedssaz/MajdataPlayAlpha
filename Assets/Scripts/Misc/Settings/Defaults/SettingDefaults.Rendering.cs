@@ -46,6 +46,14 @@ namespace MajdataPlay.Settings
             public const bool Topmost = false;
 #endif
 
+#if UNITY_IOS
+            public const bool FitDisplaysToScreen = true;
+#else
+            public const bool FitDisplaysToScreen = false;
+#endif
+
+            public const ScreenOrientationOption ScreenOrientation = ScreenOrientationOption.Auto;
+
 #if UNITY_ANDROID || UNITY_IOS
             public const bool MainScreenTransform = true;
 #else
@@ -61,6 +69,12 @@ namespace MajdataPlay.Settings
             public const float SubDisplayOffset = 0f;
 
             public const float SubDisplayScale = 1f;
+
+            public const bool LandscapeSubDisplay = false;
+
+            public const float LandscapeMainScreenScale = 1f;
+
+            public const float LandscapeMainScreenOffset = 0f;
 
             public const GameplayScreenRotationAngleOption GameplayScreenRotationAngle = GameplayScreenRotationAngleOption.Zero;
         }
