@@ -5,6 +5,7 @@ using System.Linq;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.i18n;
 using MajdataPlay.Tests;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -55,6 +56,19 @@ namespace MajdataPlay.Tests.Game.Misc.i18n
                 Author = author,
                 Translations = translations.ToDictionary(pair => pair.Key, pair => pair.Value)
             };
+        }
+
+        /// <summary>Checks that every text of a bundled language is inside its translations, because texts beside them are never shown.</summary>
+        /// <param name="code">The code of the language file.</param>
+        [TestCase("zh-CN")]
+        [TestCase("zh-TW")]
+        [TestCase("en-US")]
+        [TestCase("ja-JP")]
+        public void LanguageFile_HasNoTextOutsideTranslations(string code)
+        {
+            var document = JObject.Parse(Resources.Load<TextAsset>($"Langs/{code}").text);
+
+            Assert.That(document.Properties().Select(property => property.Name), Is.EquivalentTo(new[] { "Code", "Author", "Translations" }));
         }
 
         /// <summary>Checks that the four bundled language files are loaded once from Resources/Langs.</summary>
