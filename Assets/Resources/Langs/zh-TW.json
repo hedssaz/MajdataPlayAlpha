@@ -302,8 +302,6 @@
     "MAJSETTING_PROPERTY_ResolutionScale_DESC": "設定錄製影片時的實際解析度倍率。",
     "MAJSETTING_PROPERTY_AudioGain": "內錄增益",
     "MAJSETTING_PROPERTY_AudioGain_DESC": "調整錄製音量，範圍為 0（靜音）至 1。總音量只影響播放。",
-    "MAJSETTING_PROPERTY_FilterJudgement": "濾鏡改變判定區",
-    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE、FLIP、MOVE 後按最近的實際判定區判定。",
     "MAJSETTING_PROPERTY_PauseButton": "暫停按鈕",
     "MAJSETTING_PROPERTY_PauseButton_DESC": "遊玩時顯示暫停按鈕。暫停過的成績單獨存在本機，不會上傳。",
     "MAJSETTING_PROPERTY_PauseTrigger": "暫停方式",

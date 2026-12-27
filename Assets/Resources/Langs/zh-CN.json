@@ -302,8 +302,6 @@
     "MAJSETTING_PROPERTY_ResolutionScale_DESC": "设定录制视频时的实际分辨率倍率",
     "MAJSETTING_PROPERTY_AudioGain": "内录增益",
     "MAJSETTING_PROPERTY_AudioGain_DESC": "调整录制音量，范围为 0（静音）至 1。总音量只影响播放。",
-    "MAJSETTING_PROPERTY_FilterJudgement": "滤镜改变判定区",
-    "MAJSETTING_PROPERTY_FilterJudgement_DESC": "ROTATE、FLIP、MOVE 后按最近的实际判定区判定。",
     "MAJSETTING_PROPERTY_PauseButton": "暂停按钮",
     "MAJSETTING_PROPERTY_PauseButton_DESC": "游玩时显示暂停按钮。暂停过的成绩单独存在本地，不会上传。",
     "MAJSETTING_PROPERTY_PauseTrigger": "暂停方式",
