@@ -85,6 +85,14 @@ namespace MajdataPlay.IO
 
         static bool InitTouchPanel(SerialStream serialStream, CancellationToken token)
         {
+            void WriteCommand(string command)
+            {
+                serialStream.Write(command);
+#if UNITY_STANDALONE_OSX
+                // The ADX drops commands that arrive back to back.
+                if (token.WaitHandle.WaitOne(10)) token.ThrowIfCancellationRequested();
+#endif
+            }
             try
             {
                 MajDebug.LogInfo(nameof(RosenTouchPanelDevice), $"Starting to initialize the touch panel...");
@@ -93,7 +101,7 @@ namespace MajdataPlay.IO
                 var sens = (sensConfig.A, sensConfig.B, sensConfig.C, sensConfig.D, sensConfig.E);
                 MajDebug.LogInfo(nameof(RosenTouchPanelDevice), $"Sensitivities:\nA:{sens.A}\nB:{sens.B}\nC:{sens.C}\nD:{sens.D}\nE:{sens.E}");
                 //see also https://github.com/Sucareto/Mai2Touch/tree/main/Mai2Touch
-                serialStream.Write("{RSET}");
+                WriteCommand("{RSET}");
                 MajDebug.LogDebug(nameof(RosenTouchPanelDevice), $"Sent: {{RSET}}");
                 MajDebug.LogInfo(nameof(RosenTouchPanelDevice), "Waiting for TouchPanel reset");
 #if UNITY_STANDALONE_LINUX
@@ -121,13 +129,13 @@ namespace MajdataPlay.IO
 #endif
                 MajDebug.LogInfo(nameof(RosenTouchPanelDevice), "TouchPanel has been reset");
 
-                serialStream.Write("{HALT}");
+                WriteCommand("{HALT}");
                 MajDebug.LogDebug(nameof(RosenTouchPanelDevice), $"Sent: {{HALT}}");
                 //send ratio
                 for (byte a = 0x41; a <= 0x62; a++)
                 {
                     var cmd = $"{{{index}{(char)a}r2}}";
-                    serialStream.Write(cmd);
+                    WriteCommand(cmd);
                     MajDebug.LogDebug(nameof(RosenTouchPanelDevice), $"Sent: {cmd}");
                 }
                 try
@@ -136,7 +144,7 @@ namespace MajdataPlay.IO
                     {
                         var value = GetSensitivityValue(a, sens);
                         var cmd = $"{{{index}{(char)a}k{(char)value}}}";
-                        serialStream.Write(cmd);
+                        WriteCommand(cmd);
                         MajDebug.LogDebug(nameof(RosenTouchPanelDevice), $"Sent: {cmd}");
                     }
                 }
@@ -144,12 +152,12 @@ namespace MajdataPlay.IO
                 {
                     MajDebug.LogWarning(nameof(RosenTouchPanelDevice), $"TouchPanel does not support sensitivity override: Write timeout");
                 }
-                catch (Exception e)
+                catch (Exception e) when (e is not OperationCanceledException)
                 {
                     MajDebug.LogError(nameof(RosenTouchPanelDevice), $"Failed to override sensitivity: \n{e}");
                     return false;
                 }
-                serialStream.Write("{STAT}");
+                WriteCommand("{STAT}");
                 MajDebug.LogDebug(nameof(RosenTouchPanelDevice), $"Sent: {{STAT}}");
                 MajDebug.LogInfo(nameof(RosenTouchPanelDevice), "Initialization complete.");
                 return true;
