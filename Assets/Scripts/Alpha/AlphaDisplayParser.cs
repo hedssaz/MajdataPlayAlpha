@@ -41,10 +41,10 @@ if(values.Count>offset&&!TryParseCommandDuration(values[offset],bpm,out duration
 var direction=values.Count>offset+1?values[offset+1].ToUpperInvariant():"1";
 return new AlphaDisplayEvent{Name=name,Time=time,Duration=duration,Value=direction is "1" or "CW" ? -22.5f : 22.5f}; }
 if(name=="JUDGELINE") {
-var raw=values[0].ToUpperInvariant();
-if(raw is not ("0" or "1" or "2" or "3" or "4" or "FALSE" or "TRUE" or "NULL" or "DEFAULT"))throw new FormatException("无法读取判定线状态");
+// Play has only its own line, so every style other than 0 shows it.
+if(!JudgeLineStyles.TryParse(values[0],out var style))throw new FormatException("无法读取判定线状态");
 float duration=0;if(values.Count>1&&!TryParseCommandDuration(values[1],bpm,out duration))throw new FormatException("过渡时长无法读取");
-return new AlphaDisplayEvent{Name=name,Time=time,Duration=duration,Value=raw is "0" or "FALSE" ? 0 : 1}; }
+return new AlphaDisplayEvent{Name=name,Time=time,Duration=duration,Value=style==0?0:1}; }
 var value=name.StartsWith("SHOW")?(values[0].Equals("true",StringComparison.OrdinalIgnoreCase)||values[0]=="1"?1:0):float.Parse(values[0],CultureInfo.InvariantCulture);
 float transitionDuration=0;if(values.Count>1&&!TryParseCommandDuration(values[1],bpm,out transitionDuration))throw new FormatException("过渡时长无法读取");
 return new AlphaDisplayEvent{Name=name,Time=time,Value=Math.Clamp(value,0,1),Duration=transitionDuration}; }

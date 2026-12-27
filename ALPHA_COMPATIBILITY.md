@@ -23,7 +23,7 @@
 | ALPHAV | 实时透明度。 |
 | JLINE | 原生判定线 RGB/RGBA 染色、过渡和 NULL 还原。 |
 | TEXT | 多条字幕、位置、大小、已安装字体、Fade/Typewriter；打字按 Unicode 字符显示。 |
-| JUDGELINE | 原生线开关：0/False 关闭，1/True 开启；其余 View 样式按用户要求跳过。 |
+| JUDGELINE | 原生线开关：0/False 关闭；1/True 和其余 View 样式（2–65535）都显示 Play 自带的判定线，可附加过渡时间。 |
 | JUDGELINEEXPAND | `True[,时间,方向]` 展开附加白线，`False` 移除附加白线；旧版 `(时间,方向)` 保留。 |
 | SHOWJUDGEINFO | 判定统计信息显示与过渡。 |
 | SHOWCOMBOINFO | 中央统计显示与过渡。 |

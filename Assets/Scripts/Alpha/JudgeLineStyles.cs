@@ -10,6 +10,8 @@ namespace MajdataCore
         {
             if (string.Equals(text.Trim(), "false", StringComparison.OrdinalIgnoreCase))
             { style = 0; return true; }
+            if (string.Equals(text.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+            { style = 1; return true; }
             // Reserve positive IDs for additional styles without changing the chart format.
             return int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out style)
                 && style >= 0 && style <= 65535;
