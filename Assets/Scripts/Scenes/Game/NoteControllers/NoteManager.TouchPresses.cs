@@ -126,6 +126,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 }
                 if (!isMine)
                 {
+                    if (presses.TryDefer(zone, pressSec, _usedClickTicks))
+                    {
+                        continue;
+                    }
                     pressSec = presses.Adjust(zone, pressSec, judgeSec, _usedClickTicks);
                 }
                 return true;

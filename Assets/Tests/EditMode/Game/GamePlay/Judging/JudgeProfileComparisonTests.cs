@@ -205,6 +205,10 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                 if (everyNote)
                 {
                     Assert.That(worse, Is.Zero, group.Key);
+                    if (group.Key == "touches and keys")
+                    {
+                        Assert.That(mobileGrades[2] + mobileGrades[3], Is.Zero, "a press on a touch does not spoil the tap beside it");
+                    }
                 }
             }
             TestContext.WriteLine("play | pattern | arcade C P Gr Gd M | mobile C P Gr Gd M | worse\n" + table);

@@ -170,7 +170,8 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                         continue;
                     }
                     clicks.RemoveAt(i--);
-                    if (Presses?.IsSpent(zone, seconds, ticks) == true)
+                    if (Presses?.IsSpent(zone, seconds, ticks) == true ||
+                        (!NoteZone.IsTouch(zone) && Presses?.TryDefer(zone, seconds, ticks) == true))
                     {
                         continue;
                     }

@@ -112,6 +112,19 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         }
 
         [Test]
+        public void PressOnATouch_DoesNotSpoilTheTapBesideIt()
+        {
+            // The finger is in the arcade areas of both, 100 ms before the tap.
+            var position = (WideTouchAreas.Center(SensorArea.E1) + WideTouchAreas.Center(SensorArea.A1)) / 2;
+            var chart = new[] { (NoteZone.FromTouch(SensorArea.E1), 1f), (0, 1.1f) };
+            var one = new List<Finger> { Tap(1f, position) };
+            var both = new List<Finger> { Tap(1f, position), Tap(1.105f, Key(0)) };
+            Assert.That(PlayedSong.Play(chart, one, JudgeProfiles.Arcade)[1].Error, Is.EqualTo(-.1f).Within(.001f));
+            Assert.That(PlayedSong.Play(chart, one, JudgeProfiles.Mobile)[1].Error, Is.EqualTo(-.1f).Within(.001f), "nothing better comes");
+            Assert.That(PlayedSong.Play(chart, both, JudgeProfiles.Mobile)[1].Error, Is.EqualTo(.005f).Within(.001f));
+        }
+
+        [Test]
         public void EarlyPressBesideAKey_WaitsForTheRealOne()
         {
             var beside = Key(0, .7f);

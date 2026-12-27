@@ -128,6 +128,8 @@ namespace MajdataPlay.Scenes.Game.Judging
     /// Only a press that found no note there can judge a note beside it, and only one: the closest in time, then in
     /// distance. When an early press could still be replaced by a better one, the note waits for that. A direct press that
     /// follows on a note that was already judged this way is ignored, so that it does not hit the next note of its zone.
+    /// The only direct presses that change are early ones on a tap by a finger that touches a better note too. They also
+    /// wait, and count as in the arcade when nothing better comes.
     /// </remarks>
     internal sealed class TouchPresses
     {
@@ -310,6 +312,41 @@ namespace MajdataPlay.Scenes.Game.Judging
             return true;
         }
 
+        /// <summary>
+        /// Lets an early direct press on a tap wait for a better one if the finger was meant for another note that it also
+        /// touches, such as a touch beside the key. The press still counts when no other one comes.
+        /// </summary>
+        /// <param name="zone">The zone of the tap.</param>
+        /// <param name="seconds">The chart time of the press.</param>
+        /// <param name="ticks">The input time of the press.</param>
+        /// <returns>Whether the press waits.</returns>
+        public bool TryDefer(int zone, float seconds, long ticks)
+        {
+            ref var item = ref _zones[zone];
+            var error = seconds - item.HeadSeconds;
+            if (!_rules.HasWideAreas || error >= -JudgeProfiles.EarlyPressLimit || item.Head is null ||
+                FindEntry(zone, ticks) is not { } contact)
+            {
+                return false;
+            }
+            for (var i = 0; i < _zones.Length; i++)
+            {
+                ref var other = ref _zones[i];
+                if (i == zone || (contact.DirectEntered & NoteZone.Bit(i)) == 0 ||
+                    !((other.HasHeadSeconds && Math.Abs(seconds - other.HeadSeconds) < -error) || Math.Abs(seconds - other.LastSeconds) < -error))
+                {
+                    continue;
+                }
+                seconds = Adjust(zone, seconds, item.HeadSeconds, !contact.HasBegun);
+                Wait(ref item, new Press
+                {
+                    Target = item.Head, Seconds = seconds, Error = seconds - item.HeadSeconds, Contact = contact.Id
+                });
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Applies the rule for a finger that slides into a key.</summary>
         public float Adjust(int zone, float seconds, float noteSeconds, long ticks) =>
             FindEntry(zone, ticks) is { HasBegun: false } ? Adjust(zone, seconds, noteSeconds, true) : seconds;
@@ -421,10 +458,18 @@ namespace MajdataPlay.Scenes.Game.Judging
             {
                 Accept(bestZone, press);
             }
-            else if (!best.HasPending || best.Pending.Target != best.Head || press.Error > best.Pending.Error)
+            else
             {
-                best.HasPending = true;
-                best.Pending = press;
+                Wait(ref best, press);
+            }
+        }
+
+        static void Wait(ref Zone zone, Press press)
+        {
+            if (!zone.HasPending || zone.Pending.Target != zone.Head || press.Error > zone.Pending.Error)
+            {
+                zone.HasPending = true;
+                zone.Pending = press;
             }
         }
 

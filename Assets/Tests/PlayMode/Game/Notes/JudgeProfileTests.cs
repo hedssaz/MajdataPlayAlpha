@@ -30,6 +30,15 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
             yield return null;
         }
 
+        /// <summary>Starts over, since the updaters only take the notes of one song.</summary>
+        IEnumerator Restart(JudgeProfileOption profile, JudgeModeOption mode)
+        {
+            _rig.Dispose();
+            yield return SetUp();
+            _rig.UserSettings.Judge.Mode = mode;
+            _rig.SetJudgeProfile(profile);
+        }
+
         [TearDown]
         public void TearDown() => _rig.Dispose();
 
@@ -106,18 +115,15 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
         [UnityTest]
         public IEnumerator Hold_Releases([Values(JudgeModeOption.Modern, JudgeModeOption.Classic)] JudgeModeOption mode)
         {
-            _rig.UserSettings.Judge.Mode = mode;
             var table = new StringBuilder($"{mode} hold of 1 s, one release in the middle: length, arcade, mobile\n");
-            var time = 1f;
             foreach (var release in new[] { 0f, .1f, .2f, .3f, .4f, .5f })
             {
                 var grades = new JudgeGrade[2];
                 for (var i = 0; i < 2; i++)
                 {
-                    _rig.SetJudgeProfile(i == 0 ? JudgeProfileOption.Arcade : JudgeProfileOption.Mobile);
-                    var head = time;
-                    // A new note object, since those in use read the profile when they were made.
-                    var hold = _rig.SpawnHold(GameplayRig.HoldInfo(startPos: 2, timing: head, index: Index(ref _holdIndex)));
+                    yield return Restart(i == 0 ? JudgeProfileOption.Arcade : JudgeProfileOption.Mobile, mode);
+                    const float head = 1f;
+                    var hold = _rig.SpawnHold(GameplayRig.HoldInfo(startPos: 2));
                     yield return null;
                     var wasOn = false;
                     Play(head - .3f, head + 1.6f, seconds =>
@@ -129,10 +135,9 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
                     });
                     Assert.That(hold.State, Is.EqualTo(NoteStatus.End));
                     grades[i] = ResultOf(hold);
-                    time += 2f;
                 }
                 table.AppendLine($"{release * 1000:f0} ms | {grades[0]} | {grades[1]}");
-                Assert.That(Rank(grades[1]), Is.LessThanOrEqualTo(Rank(grades[0])), $"{release}");
+                Assert.That(Rank(grades[1]), Is.LessThanOrEqualTo(Rank(grades[0])), $"{release}: {grades[0]}, {grades[1]}");
                 if (release < .299f)
                 {
                     Assert.That(grades[1], Is.EqualTo(JudgeGrade.Perfect), $"{release}");
@@ -145,7 +150,6 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
         [UnityTest]
         public IEnumerator Slide_FinishTimes([Values(JudgeModeOption.Modern, JudgeModeOption.Classic)] JudgeModeOption mode)
         {
-            _rig.UserSettings.Judge.Mode = mode;
             var table = new StringBuilder();
             for (var offset = -900; offset <= 800; offset += 50)
             {
@@ -153,7 +157,7 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
                 var length = 0f;
                 for (var i = 0; i < 2; i++)
                 {
-                    _rig.SetJudgeProfile(i == 0 ? JudgeProfileOption.Arcade : JudgeProfileOption.Mobile);
+                    yield return Restart(i == 0 ? JudgeProfileOption.Arcade : JudgeProfileOption.Mobile, mode);
                     var slide = CreateSlide();
                     length = PrivateMember.GetProperty<float>(slide, "PathLength");
                     yield return null;
@@ -169,9 +173,8 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
                         }
                         previous = area;
                     });
-                    Assert.That(slide.IsEnded, Is.True);
+                    Assert.That(slide.IsEnded, Is.True, $"{offset}");
                     grades[i] = ResultOf(slide);
-                    UnityEngine.Object.Destroy(slide.gameObject);
                 }
                 if (table.Length == 0)
                 {
@@ -185,6 +188,47 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
                 }
             }
             TestContext.WriteLine(table);
+        }
+
+        /// <summary>Leaves a straight slide or a wifi slide to the opposite key, which are 2 R long, before its end.</summary>
+        /// <param name="isWifi">Whether it is a wifi slide.</param>
+        /// <param name="areas">The number of areas that the finger reaches.</param>
+        [UnityTest]
+        public IEnumerator Slide_Unfinished([Values] bool isWifi, [Values(2, 3)] int areas)
+        {
+            // Good needs less than 1.04 R to be left. The straight slide has 5 areas, so 3 of them leave half of the way. The wifi has 4, so 2 do.
+            var expected = areas == 3 || isWifi ? JudgeGrade.LateGood : JudgeGrade.Miss;
+            for (var i = 0; i < 2; i++)
+            {
+                yield return Restart(i == 0 ? JudgeProfileOption.Arcade : JudgeProfileOption.Mobile, JudgeModeOption.Modern);
+                SlideBase slide = isWifi
+                    ? _rig.SpawnSlide<WifiDrop>(NoteTemplates.Wifi(_rig.Templates, _rig.StarTemplate))
+                    : _rig.SpawnSlide<SlideDrop>(_rig.CreateSlideTemplate("line5", endPos: 5));
+                slide.StartPos = 1;
+                slide.EndPos = 5;
+                InitSlide(slide);
+                Assert.That(PrivateMember.GetProperty<float>(slide, "PathLength"), Is.EqualTo(2f).Within(.01f));
+                yield return null;
+                var steps = isWifi
+                    ? new[] { new[] { SensorArea.A1 }, new[] { SensorArea.B8, SensorArea.B1, SensorArea.B2 }, new[] { SensorArea.B7, SensorArea.C, SensorArea.B3 } }
+                    : new[] { new[] { SensorArea.A1 }, new[] { SensorArea.B1 }, new[] { SensorArea.C } };
+                var previous = -1;
+                Play(.4f, 3f, seconds =>
+                {
+                    var step = seconds < 1f ? -1 : (int)((seconds - 1f) / .1f);
+                    for (var x = 0; x < areas; x++)
+                    {
+                        foreach (var area in steps[x])
+                        {
+                            SetSensor(area, previous == x, step == x);
+                        }
+                    }
+                    previous = step;
+                });
+                Assert.That(slide.IsEnded, Is.True);
+                var isLastAreaLeft = slide.QueueRemaining == 1;
+                Assert.That(ResultOf(slide), Is.EqualTo(i == 1 ? expected : isLastAreaLeft ? JudgeGrade.LateGood : JudgeGrade.Miss));
+            }
         }
 
         [UnityTest]
@@ -209,21 +253,22 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
             Assert.That(slide.IsFinished, Is.True);
         }
 
-        long _holdIndex;
-
-        static long Index(ref long value) => value++;
-
         SlideDrop CreateSlide()
         {
             var slide = _rig.SpawnSlide<SlideDrop>(_rig.CreateSlideTemplate("line3"));
             slide.StartPos = 1;
+            InitSlide(slide);
+            return slide;
+        }
+
+        void InitSlide(SlideBase slide)
+        {
             slide.Timing = .5f;
             slide.StartTiming = 1f;
             slide.Length = 1f;
             slide.Speed = 7.5f;
             slide.Init();
             _rig.RegisterSlides((slide, .3f));
-            return slide;
         }
 
         void SetSensor(SensorArea area, bool wasOn, bool isOn) =>
