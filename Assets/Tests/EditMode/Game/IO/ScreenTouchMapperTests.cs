@@ -131,6 +131,43 @@ namespace MajdataPlay.Tests.Game.IO
             Assert.That(TouchRadiusFrame.Samples.IsEmpty, Is.True);
         }
 
+        /// <summary>Checks that a touch that begins on the pause button never becomes input, and that others are not affected.</summary>
+        [Test]
+        public void AddPointer_IgnoresTouchesThatBeginInTheExcludedArea()
+        {
+            var target = ScreenPoint(-1.5f, 2f);
+            InputManager.GameplayExcludedArea = new Rect(target.x - 5f, target.y - 5f, 10f, 10f);
+            try
+            {
+                var state = new PointerInputState();
+                state.BeginFrame();
+                state.AddPointer(1, target, 0f, false, _camera);
+                state.EndFrame();
+                Assert.That(state.IsSensorCurrentlyOn(WrittenSensor), Is.False);
+
+                // It moves away, and another touch begins outside and moves in.
+                state.BeginFrame();
+                state.AddPointer(1, ScreenPoint(2.6f, 5.35f), 0f, false, _camera);
+                state.AddPointer(2, ScreenPoint(0f, -4f), 0f, false, _camera);
+                state.EndFrame();
+                Assert.That(state.ButtonClickedCount[0], Is.Zero);
+                state.BeginFrame();
+                state.AddPointer(2, target, 0f, false, _camera);
+                state.EndFrame();
+                Assert.That(state.SensorClickedCount[WrittenSensor], Is.EqualTo(1));
+
+                // The first touch ended, so its number can be used by a new touch.
+                state.BeginFrame();
+                state.AddPointer(1, ScreenPoint(2.6f, 5.35f), 0f, false, _camera);
+                state.EndFrame();
+                Assert.That(state.ButtonClickedCount[0], Is.EqualTo(1));
+            }
+            finally
+            {
+                InputManager.GameplayExcludedArea = default;
+            }
+        }
+
         /// <summary>Checks both direct and gesture-based routing from outer buttons to A sensors.</summary>
         [Test]
         public void RadiusFrame_UsesFinalSensorRouting()

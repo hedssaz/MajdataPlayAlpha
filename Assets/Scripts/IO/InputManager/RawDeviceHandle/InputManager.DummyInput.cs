@@ -67,6 +67,9 @@ namespace MajdataPlay.IO
             set => ScreenTouchMapper.SubScreenEdge = value;
         }
 
+        /// <summary>The part of the screen, in pixels, where a new touch does not count as input of the game.</summary>
+        public static Rect GameplayExcludedArea { get; set; }
+
         /// <summary>Writes the merged touchscreen and mouse input for the current frame.</summary>
         /// <param name="buttonStates">Receives all 12 pointer button states.</param>
         /// <param name="buttonPressTicks">Receives the earliest known press time for each active button, or zero.</param>
