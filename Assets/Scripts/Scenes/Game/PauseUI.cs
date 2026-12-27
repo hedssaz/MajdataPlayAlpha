@@ -33,6 +33,14 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>The center and size of the button on the sub display, from its lower left corner.</summary>
         const float SUB_DISPLAY_BUTTON_X = 738, SUB_DISPLAY_BUTTON_Y = 379, SUB_DISPLAY_BUTTON_SIZE = 84;
 
+        /// <summary>The size of the main display in the units of its canvas.</summary>
+        const float MAIN_DISPLAY_SIZE = 1080;
+        /// <summary>
+        /// The notice in the upper left corner of the frame around the ring (1080Circle_Rev.png): its text, and the picture
+        /// below it. Both areas are outside the ring.
+        /// </summary>
+        static readonly Rect[] NOTICE_AREAS = { new(0, 0, 330, 38), new(0, 38, 62, 72) };
+
         const float HOLD_SEC = 0.6f;
         const float DOUBLE_TAP_SEC = 0.4f;
 
@@ -54,7 +62,10 @@ namespace MajdataPlay.Scenes.Game
         RectTransform _button = null!;
         Image _progress = null!;
         TextMeshProUGUI _countdown = null!;
+        /// <summary>Hides the notice of the frame where the button is in the same place.</summary>
+        RectTransform _noticeCover = null!;
         RectTransform? _menu;
+        RectTransform? _menuPanel;
         /// <summary>The sub display with the information about the play.</summary>
         RectTransform? _subDisplay;
         RectTransform? _mainDisplay;
@@ -116,6 +127,7 @@ namespace MajdataPlay.Scenes.Game
 
             _mainDisplay = AlphaScreenRenderFeature.FindMainDisplay();
 
+            CreateNoticeCover();
             CreateButton();
             _countdown = CreateText(_root, string.Empty, 260, TextAlignmentOptions.Center);
             _countdown.fontStyle = FontStyles.Bold;
@@ -152,7 +164,6 @@ namespace MajdataPlay.Scenes.Game
         {
             _button.gameObject.SetActive(false);
             _countdown.gameObject.SetActive(false);
-            UpdateLayout();
 
             var menu = OpenMenu(MENU_WIDTH, "MAJTEXT_PAUSE_TITLE".i18n());
             AddRow(menu, "MAJTEXT_PAUSE_RESUME".i18n(), _game.Resume, isMain: true);
@@ -344,10 +355,20 @@ namespace MajdataPlay.Scenes.Game
             _button.anchoredPosition = new Vector2(area.xMin, area.yMax - height) / pixelsPerUnit;
             _button.localScale = Vector3.one * (area.width / (BUTTON_SIZE * pixelsPerUnit));
 
-            // The countdown is in the center of the ring.
+            // The countdown and the menu are in the center of the ring.
             var ring = GetArea(_mainDisplay);
-            _countdown.rectTransform.anchoredPosition =
-                ring.width > 0 ? (ring.center - (new Vector2(width, height) / 2)) / pixelsPerUnit : Vector2.zero;
+            var screen = new Vector2(width, height) / pixelsPerUnit;
+            var center = ring.width > 0 ? (ring.center / pixelsPerUnit) - (screen / 2) : Vector2.zero;
+            _countdown.rectTransform.anchoredPosition = center;
+            if (_menuPanel != null)
+            {
+                var space = Vector2.Max((screen - _menuPanel.sizeDelta) / 2, Vector2.zero);
+                _menuPanel.anchoredPosition = Vector2.Min(Vector2.Max(center, -space), space);
+            }
+
+            _noticeCover.gameObject.SetActive(_options.PauseButton && IsOnNotice(area, ring));
+            _noticeCover.anchoredPosition = new Vector2(ring.xMin, ring.yMax - height) / pixelsPerUnit;
+            _noticeCover.localScale = Vector3.one * (ring.width / (MAIN_DISPLAY_SIZE * pixelsPerUnit));
 
             ButtonArea = _button.gameObject.activeSelf ? area : default;
             if (ButtonArea.width > 0)
@@ -411,7 +432,36 @@ namespace MajdataPlay.Scenes.Game
             return new Rect(safeArea.xMin + margin, safeArea.yMax - margin - size, size, size);
         }
 
+        /// <summary>Checks whether the button would cover the notice of the frame.</summary>
+        /// <param name="button">The area of the button in pixels.</param>
+        /// <param name="ring">The area of the main display in pixels, or empty.</param>
+        internal static bool IsOnNotice(Rect button, Rect ring)
+        {
+            var scale = ring.width / MAIN_DISPLAY_SIZE;
+            foreach (var area in NOTICE_AREAS)
+            {
+                var size = area.size * scale;
+                if (new Rect(ring.xMin + (area.xMin * scale), ring.yMax - (area.yMin * scale) - size.y, size.x, size.y).Overlaps(button))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         static bool IsWideScreen(int width, int height) => width >= height * WIDE_SCREEN_ASPECT;
+
+        void CreateNoticeCover()
+        {
+            _noticeCover = (RectTransform)new GameObject("Notice Cover", typeof(RectTransform)).transform;
+            _noticeCover.SetParent(_root, false);
+            Place(_noticeCover, new Vector2(0, 1), Vector2.zero, Vector2.zero);
+            foreach (var area in NOTICE_AREAS)
+            {
+                var cover = CreateImage(_noticeCover, null, Color.black);
+                Place(cover.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(area.center.x, -area.center.y), area.size);
+            }
+        }
 
         void CreateButton()
         {
@@ -448,6 +498,7 @@ namespace MajdataPlay.Scenes.Game
             var panel = CreateImage(_menu, _rounded, PANEL_COLOR);
             panel.type = Image.Type.Sliced;
             Place(panel.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(width, 0));
+            _menuPanel = panel.rectTransform;
 
             var text = CreateText(panel.rectTransform, title, 54, TextAlignmentOptions.Center);
             text.fontStyle = FontStyles.Bold;
@@ -463,6 +514,7 @@ namespace MajdataPlay.Scenes.Game
             }
             Destroy(_menu.gameObject);
             _menu = null;
+            _menuPanel = null;
             _menuButtons.Clear();
         }
 
@@ -474,6 +526,7 @@ namespace MajdataPlay.Scenes.Game
             text.textWrappingMode = TextWrappingModes.Normal;
             AddToPanel(panel, text.rectTransform, 76);
             panel.sizeDelta += new Vector2(0, MENU_ROW_GAP);
+            UpdateLayout();
         }
 
         void AddRow(RectTransform panel, string label, Action onClick, bool isMain = false)
