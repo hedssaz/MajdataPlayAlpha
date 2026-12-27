@@ -47,7 +47,18 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 var starTransform = StarTransforms.Span[0];
 
-                if (IsFake) UpdateFakeSlideVisuals();
+                if (GamePause.IsReplaying)
+                {
+                    ReplaySlideBars();
+                    if (State is > NoteStatus.Inited and < NoteStatus.End && Stars.Span[0] is not null)
+                    {
+                        State = NoteStatus.Scaling;
+                        SetStarActive(ThisFrameSec > Timing && !(ConnectInfo.IsConnSlide && !ConnectInfo.IsGroupPartHead));
+                        NoteHelper.Sorting.SetPosition(starTransform, StarPositions[0]);
+                        ApplyStarRotation(StarRotations[0]);
+                    }
+                }
+                else if (IsFake) UpdateFakeSlideVisuals();
                 else
                 {
                     AutoplayUpdate();

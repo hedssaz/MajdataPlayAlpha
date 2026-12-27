@@ -77,8 +77,13 @@ namespace MajdataPlay.Alpha
                     active &= visual.Player.IsPrepared && position < visual.Player.LengthSeconds;
                     if (playing && active)
                         AlphaMediaController.SyncVideo(visual.Player, position, _game.PlaybackSpeed, .15);
-                    else if (visual.Player.State is VideoPlaybackState.Playing or VideoPlaybackState.Seeking)
-                        visual.Player.Pause();
+                    else
+                    {
+                        if (visual.Player.State is VideoPlaybackState.Playing or VideoPlaybackState.Seeking)
+                            visual.Player.Pause();
+                        if (_game.IsPaused && active)
+                            AlphaMediaController.SeekPausedVideo(visual.Player, position);
+                    }
                     if (visual.Image) visual.Image.texture = visual.Player.Texture;
                 }
                 var brightness = Mathf.Max(0, 1 + (float)clip.Brightness);

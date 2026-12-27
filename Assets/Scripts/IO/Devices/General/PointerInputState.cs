@@ -21,6 +21,8 @@ namespace MajdataPlay.IO
         readonly Dictionary<int, ulong> _positions = new(32);
         readonly HashSet<int> _seenPointers = new();
         readonly List<int> _removedPointers = new(32);
+        /// <summary>The pointers that began in <see cref="InputManager.GameplayExcludedArea"/>.</summary>
+        readonly HashSet<int> _ignoredPointers = new();
 
         public ReadOnlySpan<int> ButtonClickedCount => _buttonClickedCount;
         public ReadOnlySpan<int> SensorClickedCount => _sensorClickedCount;
@@ -87,6 +89,15 @@ namespace MajdataPlay.IO
         public void AddPointer(int id, Vector3 position, float radius, bool ended, Camera camera, long pressTicks)
         {
             _seenPointers.Add(id);
+            if (!_positions.ContainsKey(id) && InputManager.GameplayExcludedArea.Contains(position))
+            {
+                _ignoredPointers.Add(id);
+            }
+            if (_ignoredPointers.Contains(id))
+            {
+                _positions[id] = 0UL;
+                return;
+            }
             _positions.TryGetValue(id, out var previous);
             var current = 0UL;
             var sensorOnly = (previous & (1UL << 63)) != 0;
@@ -181,7 +192,10 @@ namespace MajdataPlay.IO
             foreach (var id in _positions.Keys)
                 if (!_seenPointers.Contains(id)) _removedPointers.Add(id);
             foreach (var id in _removedPointers)
+            {
                 _positions.Remove(id);
+                _ignoredPointers.Remove(id);
+            }
 
             _buttons.Publish(_buttonStates, _buttonPressTicks);
             _sensors.Publish(_sensorStates, _sensorPressTicks);

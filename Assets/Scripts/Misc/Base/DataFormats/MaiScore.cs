@@ -29,6 +29,8 @@ namespace MajdataPlay
         public DateTime Timestamp { get; set; }
         /// <summary>Gets or sets the best combo state.</summary>
         public ComboState ComboState { get; set; }
+        /// <summary>Gets or sets what made the plays of this record easier than on the arcade cabinet.</summary>
+        public PlayAssists Assists { get; set; }
 
         /// <summary>Copies a completed game into a local score record without incrementing the stored play count.</summary>
         /// <param name="result">The completed game and its judgments.</param>
@@ -47,6 +49,7 @@ namespace MajdataPlay
                 Fast = result.Fast,
                 Late = result.Late,
                 ComboState = result.ComboState,
+                Assists = result.Assists,
                 Timestamp = DateTime.Now,
             };
         }

@@ -84,6 +84,8 @@ namespace MajdataPlay.Alpha
             if (!_game.IsStart || _game.State is GamePlayStatus.Blocking or GamePlayStatus.Ended)
             {
                 foreach (var asset in _assets.Values) { if (asset.Audio?.IsPlaying == true) asset.Audio.Pause(); if (asset.Video && asset.Video.State is VideoPlaybackState.Playing or VideoPlaybackState.Seeking) asset.Video.Pause(); }
+                if (_game.IsPaused && Get(_overlayEvent)?.Video is { } video && video)
+                    SeekPausedVideo(video, (_game.ThisFrameSec - _overlayEvent.Time) * _game.PlaybackSpeed);
                 return;
             }
             var now = _game.ThisFrameSec;
@@ -138,9 +140,17 @@ namespace MajdataPlay.Alpha
             if (player.State == VideoPlaybackState.Seeking) return;
             if (!player.IsPlaying || Math.Abs(player.TimeSeconds - position) > tolerance)
             {
-                if (player.IsSeekable) player.TimeSeconds = position;
+                if (player.IsSeekable && Math.Abs(player.TimeSeconds - position) > PausedSeekTolerance) player.TimeSeconds = position;
                 if (!player.IsPlaying) player.Play();
             }
+        }
+        const double PausedSeekTolerance = .02;
+        // The countdown after a pause leaves time to seek, so that the video continues without a delay.
+        internal static void SeekPausedVideo(FFmpegVideoPlayer player, double position)
+        {
+            if (!player.IsPrepared || !player.IsSeekable || player.State == VideoPlaybackState.Seeking) return;
+            position = Math.Max(0, position);
+            if (position < player.LengthSeconds && Math.Abs(player.TimeSeconds - position) > PausedSeekTolerance) player.TimeSeconds = position;
         }
 
         void OnDestroy()

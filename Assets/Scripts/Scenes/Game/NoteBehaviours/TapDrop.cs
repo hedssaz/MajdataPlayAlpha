@@ -229,6 +229,16 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 var scaleRate = _noteAppearRate;
                 var destScale = distance * scaleRate + (1 - scaleRate * 1.225f);
 
+                if (GamePause.IsReplaying && State is > NoteStatus.Inited and < NoteStatus.End)
+                {
+                    // The time went back, so the note may be before the ring again.
+                    State = NoteStatus.Scaling;
+                    destScale = MathF.Max(destScale, 0f);
+                    NoteHelper.Sorting.SetPosition(Transform, _innerPos);
+                    _tapLineTransform.localScale = new Vector3(1.225f / 4.8f, 1.225f / 4.8f, 1f);
+                    SetTapLineActive(false);
+                }
+
                 switch (State)
                 {
                     case NoteStatus.Inited:

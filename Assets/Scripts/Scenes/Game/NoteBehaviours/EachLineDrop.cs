@@ -152,6 +152,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 var destScale = (distance * scaleRate) + (1 - (scaleRate * 1.225f));
                 var lineScale = Mathf.Abs(distance / 4.8f);
 
+                if (GamePause.IsReplaying && State is > NoteStatus.Inited and < NoteStatus.End)
+                {
+                    State = NoteStatus.Scaling;
+                    RendererState = RendererStatus.Off;
+                }
+
                 switch (State)
                 {
                     case NoteStatus.Inited:

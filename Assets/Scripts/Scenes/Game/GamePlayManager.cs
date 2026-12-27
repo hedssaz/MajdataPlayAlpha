@@ -32,7 +32,7 @@ using UnityEngine.UI;
 namespace MajdataPlay.Scenes.Game
 {
 #nullable enable
-    public class GamePlayManager : MajBehaviour, INoteController, IUiInputRoot
+    public partial class GamePlayManager : MajBehaviour, INoteController, IUiInputRoot
     {
         /// <summary>Gets the logical scene that owns these gameplay controls.</summary>
         MajScenes IUiInputRoot.InputScene => MajScenes.Game;
@@ -210,6 +210,8 @@ namespace MajdataPlay.Scenes.Game
         private float _preRollSeconds;
         /// <summary>The timeline time when the non-pre-roll stream started playing.</summary>
         private double? _musicPlaybackStartedAt;
+        /// <summary>The timeline position from which the non-pre-roll stream started playing.</summary>
+        private float _musicPlaybackStartSec;
         MajdataPlay.Alpha.AlphaMediaTimeline? _alphaMediaTimeline;
         string? _alphaDefaultVideoPath;
         bool HasEditedBackgroundVideo => _alphaMediaTimeline?.HasVideo == true && _alphaDefaultVideoPath is null;
@@ -349,6 +351,7 @@ namespace MajdataPlay.Scenes.Game
             _skipButton = _skipBtn.GetComponent<SkipButton>();
             _fnController = GetComponent<FnController>();
             _fnController.Init();
+            InitPause();
         }
         private void Start()
         {
@@ -1144,7 +1147,7 @@ namespace MajdataPlay.Scenes.Game
                 if (_hasPreRollMusic)
                 {
                     // Both streams already run from the same pre-roll and the clock settles during it.
-                    while (_thisFrameSec < 0f)
+                    while (_thisFrameSec < 0f || IsPaused)
                     {
                         if (_thisFrameSec > bgFadeStartTiming)
                         {
@@ -1157,7 +1160,7 @@ namespace MajdataPlay.Scenes.Game
                 }
                 else
                 {
-                    while (_timer.ElapsedSecondsAsFloat - _audioStartTime < 0)
+                    while (_timer.ElapsedSecondsAsFloat - _audioStartTime < 0 || IsPaused)
                     {
                         var timeDiff = _timer.ElapsedSecondsAsFloat - _audioStartTime;
                         if (timeDiff > bgFadeStartTiming)
@@ -1176,7 +1179,7 @@ namespace MajdataPlay.Scenes.Game
                 MajDebug.LogDebug($"Waiting for the video to be ready to play\nVideo seek: {_videoOffsetSec}s\nVideo wait time: {_videoWaitTimeSec}s");
                 var videoStartTime = startSec + (_videoWaitTimeSec * PlaybackSpeed);
                 var videoWaitTimeSec = _videoWaitTimeSec;
-                while (_timer.ElapsedSecondsAsFloat < videoWaitTimeSec)
+                while (_timer.ElapsedSecondsAsFloat < videoWaitTimeSec || IsPaused || GamePause.IsReplaying)
                 {
                     token.ThrowIfCancellationRequested();
                     await UniTask.Yield(PlayerLoopTiming.LastPostLateUpdate);
@@ -1185,6 +1188,7 @@ namespace MajdataPlay.Scenes.Game
                 var videoStartAt = startSec + (_videoOffsetSec * PlaybackSpeed);
                 MajDebug.LogDebug($"Start playing video at {videoStartAt}s");
                 _bgManager.PlayVideo(videoStartAt, PlaybackSpeed);
+                RememberVideoStart(videoStartAt);
                 MajDebug.LogDebug("Video wait loop exited");
             });
             _bgManager.SetBrightness(1 - _userSettings.Game.BackgroundDim);
@@ -1193,6 +1197,7 @@ namespace MajdataPlay.Scenes.Game
                 _audioSample.Volume = 0;
                 _audioSample.CurrentSec = startSec;
                 _musicPlaybackStartedAt = _timer.ElapsedSeconds;
+                _musicPlaybackStartSec = _audioTrackStartAt;
                 _audioSample.Play();
                 _noteAudioManager.SeekAnswerTrack(startSec, PlaybackSpeed);
                 _noteAudioManager.PlayAnswerTrack();
@@ -1283,12 +1288,27 @@ namespace MajdataPlay.Scenes.Game
                     _isMusicTimeSampled = false;
                     _musicTimeMap.Update(_musicTimeTicks, _thisFrameSec, MajTimeline.FrameCount, inputCutoffTicks);
                 }
+                if (IsPaused || GamePause.IsReplaying)
+                {
+                    return;
+                }
                 ComponentPreUpdate();
             }
         }
         /// <summary>Finishes note updates before Game receives the current UI publication.</summary>
         internal void OnUpdate()
         {
+            _pauseUI?.OnUpdate();
+            if (IsPaused)
+            {
+                return;
+            }
+            if (GamePause.IsReplaying)
+            {
+                // The notes move to where they were paused, but nothing is judged before.
+                NoteManagerUpdate();
+                return;
+            }
             using (UnityProfiler.Create("GamePlayManager.OnUpdate"))
             {
                 MajdataPlay.Alpha.AlphaNoiseInputGate.Update(_audioSample);
@@ -1320,7 +1340,7 @@ namespace MajdataPlay.Scenes.Game
         /// <param name="context">The current scene input and its physical ownership mask.</param>
         void IUiInputHandler.HandleInput(ref UiInputContext context)
         {
-            if (State == GamePlayStatus.Ended)
+            if (State == GamePlayStatus.Ended || IsPaused || GamePause.IsReplaying)
             {
                 ((IUiInputHandler)this).CancelInput();
                 return;
@@ -1364,6 +1384,17 @@ namespace MajdataPlay.Scenes.Game
 
         internal void OnLateUpdate()
         {
+            if (IsPaused)
+            {
+                return;
+            }
+            if (GamePause.IsReplaying)
+            {
+                _noteManager.OnLateUpdate();
+                _noteEffectPool.OnLateUpdate();
+                _timeDisplayer.OnPreUpdate();
+                return;
+            }
             using (UnityProfiler.Create("GamePlayManager.OnLateUpdate"))
             {
                 switch (State)
@@ -1606,6 +1637,10 @@ namespace MajdataPlay.Scenes.Game
                 {
                     return;
                 }
+                else if (UpdatePausedTime())
+                {
+                    return;
+                }
 
                 switch (State)
                 {
@@ -1635,10 +1670,10 @@ namespace MajdataPlay.Scenes.Game
                                     : Math.Max(0, heardOutputSeconds - sampleDelay);
                             }
 
-                            if (!_hasPreRollMusic && _audioSample is (BassAudioSample or BassSimpleAudioSample))
+                            if (_hasPreRollMusic ? _isMusicRestarted : _audioSample is (BassAudioSample or BassSimpleAudioSample))
                             {
                                 _thisFrameSec = (float)_gameClock.TickFromPlaybackStart(elapsedSeconds, fallbackTime,
-                                    _audioTrackStartAt, _musicPlaybackStartedAt, hasHeardPosition ? heardOutputSeconds : null);
+                                    _musicPlaybackStartSec, _musicPlaybackStartedAt, hasHeardPosition ? heardOutputSeconds : null);
                             }
                             else if (hasHeardPosition)
                             {
@@ -1661,7 +1696,7 @@ namespace MajdataPlay.Scenes.Game
 
                                 // While the chart has not started, a stronger rate change removes any offset quickly; the
                                 // pre-roll is silent, so the faster rate is inaudible and the chart starts settled.
-                                _gameClock.SetPreRollAcquisition(_hasPreRollMusic && _thisFrameSec < 0f);
+                                _gameClock.SetPreRollAcquisition(GamePause.IsReplaying || (_hasPreRollMusic && _thisFrameSec < 0f));
                                 _thisFrameSec = (float)_gameClock.Tick(elapsedSeconds, heardOutputSeconds, true);
                             }
                             else if (_gameClock.IsInitialized)
@@ -1673,6 +1708,7 @@ namespace MajdataPlay.Scenes.Game
                                 _thisFrameSec = fallbackTime;
                             }
 
+                            UpdateReplay();
                             _musicTimeTicks = frameInputTicks;
                             _isMusicTimeSampled = true;
                             var audioDifference = hasHeardPosition && _gameClock.IsInitialized
@@ -1759,7 +1795,7 @@ namespace MajdataPlay.Scenes.Game
         {
             var accStats = _objectCounter.AccurateStats;
             print("GameResult: " + accStats.Achievement_A);
-            var result = _objectCounter.GetPlayRecord(_songDetail, _listConfig.SelectedDiff);
+            var result = _objectCounter.GetPlayRecord(_songDetail, _listConfig.SelectedDiff, Assists);
             _gameInfo.RecordResult(result);
 
             if (!playEffect)
@@ -2099,6 +2135,7 @@ namespace MajdataPlay.Scenes.Game
             try
             {
                 MajDebug.LogInfo("GPManagerDestroy");
+                EndPause();
                 //we dont StopRecordAsync at here because we want the result screen as well
                 DisposeAudioTrack();
                 ClearAllResources();

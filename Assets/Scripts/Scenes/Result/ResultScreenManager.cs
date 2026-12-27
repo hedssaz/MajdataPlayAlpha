@@ -253,7 +253,8 @@ namespace MajdataPlay.Scenes.Result
             var totalJudgeRecord = JudgeDetail.UnpackJudgeRecord(result.JudgeRecord.TotalJudgeInfo);
             var song = result.SongDetail;
             var historyResult = ScoreManager.GetScore(song, listConfig.SelectedDiff);
-            var score = song is OnlineSongDetail chart
+            // Without a score the sender can not upload anything, neither now nor when the player asks for it.
+            var score = song is OnlineSongDetail chart && result.Assists == PlayAssists.None
                 ? MaiScore.CreateFromResult(result, result.Level).ToOnlineScore(chart.Id, result.Level)
                 : null;
             var diffColor = RuntimeDatabase.DifficultyColors[(int)_gameInfo.CurrentLevel];
@@ -287,6 +288,7 @@ namespace MajdataPlay.Scenes.Result
             accHistory.text = $"{nowAcc - historyAcc:+0.0000;-0.0000;0}%";
 
             _dxScoreDisplayer.SetScore(result, ACHIEVEMENT_ROLL_DURATION_SEC);
+            ShowAssists(result.Assists);
 
             criticalCount.text = $"{totalJudgeRecord.CriticalPerfect}";
             perfectCount.text = $"{totalJudgeRecord.Perfect}";
@@ -368,7 +370,7 @@ namespace MajdataPlay.Scenes.Result
             if (!MajInstances.GameManager.SystemSettings.Mod.IsAnyModActive())
             {
                 var localScoreSaveTask = ScoreManager.SaveScore(result, result.Level);
-                if (song is OnlineSongDetail onlineSong && Online.Account.HasSignInMethod(onlineSong.ServerInfo))
+                if (score is not null && song is OnlineSongDetail onlineSong && Online.Account.HasSignInMethod(onlineSong.ServerInfo))
                 {
                     var task = _onlineInteractionSender.SendScoreAsync();
                     _scoreSaveTask = Task.WhenAll(localScoreSaveTask, task);
@@ -379,6 +381,20 @@ namespace MajdataPlay.Scenes.Result
                 }
             }
             WaitForTaskAsync(destroyCancellationToken).Forget();
+        }
+        /// <summary>Shows what made the play easier, and that its score is not uploaded.</summary>
+        private void ShowAssists(PlayAssists assists)
+        {
+            if (assists == PlayAssists.None)
+            {
+                return;
+            }
+            var names = Enum.GetValues(typeof(PlayAssists)).Cast<PlayAssists>()
+                            .Where(x => x != PlayAssists.None && (assists & x) != 0)
+                            .Select(x => $"MAJTEXT_ASSIST_{x}".i18n());
+            var label = Instantiate(accHistory, accHistory.transform.parent);
+            label.name = "Assists";
+            label.text = $"{string.Join(" · ", names)} ({"MAJTEXT_ASSIST_NOT_UPLOADED".i18n()})";
         }
         private void PlayResultAnimation(double targetAchievement, bool isClassic)
         {

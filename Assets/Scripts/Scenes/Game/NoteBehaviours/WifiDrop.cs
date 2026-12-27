@@ -352,7 +352,8 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             using var alphaInput = NoteManager?.AlphaInput(0, _alphaWifiAreas != null);
             using (UnityProfiler.Create("WifiDrop.OnUpdate"))
             {
-                if (IsFake) UpdateFakeSlideVisuals();
+                if (GamePause.IsReplaying) ReplaySlideBars();
+                else if (IsFake) UpdateFakeSlideVisuals();
                 else
                 {
                     if (!IsMine)
@@ -367,6 +368,15 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 var stars = Stars.Span;
                 var starTransforms = StarTransforms.Span;
                 var starRenderers = StarRenderers.Span;
+                if (GamePause.IsReplaying && State is > NoteStatus.Inited and < NoteStatus.End)
+                {
+                    State = NoteStatus.Scaling;
+                    SetStarActive(false);
+                    for (var i = 0; i < stars.Length; i++)
+                    {
+                        NoteHelper.Sorting.SetPosition(starTransforms[i], _starStartPositions[i]);
+                    }
+                }
                 switch (State)
                 {
                     case NoteStatus.Inited:
