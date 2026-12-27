@@ -615,6 +615,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 return;
             }
+            if (_tracedSec is not null)
+            {
+                LastHiddenSlideBarIndex = endIndex + 1;
+                StartShrinking(LastHiddenSlideBarIndex);
+                return;
+            }
             ref var slideBarRenderersRef = ref MemoryMarshal.GetReference(SlideBarRenderers.AsSpan());
             for (; LastHiddenSlideBarIndex <= endIndex; LastHiddenSlideBarIndex++)
             {
@@ -669,7 +675,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             ref var rendererRef = ref MemoryMarshal.GetReference(SlideBarRenderers.AsSpan());
             var count = SlideBars.Count;
             var newColor = new Color(1f, 1f, 1f, alpha);
-            for (var i = 0; i < count; i++)
+            if (setMode != SLIDE_BAR_MODE_SET_MATERIAL)
+            {
+                _barAlpha = alpha;
+            }
+            for (var i = _shrinkFrom; i < count; i++)
             {
                 ref var sr = ref Unsafe.Add(ref rendererRef, i);
                 switch(setMode)
@@ -713,6 +723,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             var count = SlideBarRenderers.Count;
             for (var i = 0; i < count; i++)
             {
+                if (i >= _shrinkFrom && i < _shrinkTo)
+                {
+                    continue;
+                }
                 ref var slideBarRenderer = ref Unsafe.Add(ref slideBarRenderersRef, i);
                 slideBarRenderer.enabled = state;
             }
@@ -997,7 +1011,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             SlideBarFadeInFlag = 0;
             SlideBarFadeIn();
             // The arrows that were traced before the pause stay hidden.
-            for (var i = 0; i < LastHiddenSlideBarIndex; i++)
+            for (var i = 0; i < Math.Max(LastHiddenSlideBarIndex, _shrinkTo); i++)
             {
                 SlideBarRenderers[i].enabled = false;
             }

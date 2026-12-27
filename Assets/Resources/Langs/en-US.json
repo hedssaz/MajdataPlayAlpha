@@ -433,6 +433,8 @@
     "MAJSETTING_PROPERTY_SlidePathStyle_OPTION_Perfect": "Perfect",
     "MAJSETTING_PROPERTY_SlideScale": "Slide Scale",
     "MAJSETTING_PROPERTY_SlideScale_DESC": "Adjust Slide size during gameplay. Does not affect Wi-Fi Slides.",
+    "MAJSETTING_PROPERTY_SlideShrinkAnimation": "Slide shrink animation",
+    "MAJSETTING_PROPERTY_SlideShrinkAnimation_DESC": "Traced arrows shrink inwards and fade instead of vanishing at once. Only the picture changes, not the judgement",
     "MAJSETTING_PROPERTY_SlideSkipping": "Slide Skipping",
     "MAJSETTING_PROPERTY_SlideSkipping_DESC": "Enable or disable the Slide section-skipping mechanic",
     "MAJSETTING_PROPERTY_SlideSortOrder": "Slide Path Layering",

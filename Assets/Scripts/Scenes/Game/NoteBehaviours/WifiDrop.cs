@@ -141,6 +141,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             SetActive(false);
             SetStarActive(false);
             SetSlideBarAlpha(0f);
+            InitShrinking();
 
             for (var i = 0; i < Stars.Length; i++)
             {

@@ -394,6 +394,8 @@
     "MAJSETTING_PROPERTY_SlidePathStyle_OPTION_Perfect": "Perfect",
     "MAJSETTING_PROPERTY_SlideScale": "スライドサイズ調整",
     "MAJSETTING_PROPERTY_SlideScale_DESC": "スライドのサイズを調整します。※この項目は扇形（w）スライドには影響しません。",
+    "MAJSETTING_PROPERTY_SlideShrinkAnimation": "スライド縮小アニメーション",
+    "MAJSETTING_PROPERTY_SlideShrinkAnimation_DESC": "なぞった矢印がすぐに消えず、内側に縮みながら薄くなります。見た目だけで、判定には影響しません",
     "MAJSETTING_PROPERTY_SlideSkipping": "SLIDE区間スキップ",
     "MAJSETTING_PROPERTY_SlideSkipping_DESC": "SLIDEの区間スキップ判定を有効または無効にします。",
     "MAJSETTING_PROPERTY_SlideSortOrder": "スライド表示順番",

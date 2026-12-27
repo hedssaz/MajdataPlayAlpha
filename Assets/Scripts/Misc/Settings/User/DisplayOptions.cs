@@ -38,6 +38,8 @@ namespace MajdataPlay.Settings
         [Range("0", "2")]
         public float SlideScale { get; set; } = SettingDefaults.Display.SlideScale;
 
+        public bool SlideShrinkAnimation { get; set; } = SettingDefaults.Display.SlideShrinkAnimation;
+
         public SlidePathStyle SlidePathStyle { get; set; } = SettingDefaults.Display.SlidePathStyle;
 
         [UseGeneralTranslation(TranslationTarget.OptionValue)]

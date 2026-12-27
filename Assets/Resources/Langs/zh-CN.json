@@ -394,6 +394,8 @@
     "MAJSETTING_PROPERTY_SlidePathStyle_OPTION_Perfect": "Perfect",
     "MAJSETTING_PROPERTY_SlideScale": "Slide缩放级别",
     "MAJSETTING_PROPERTY_SlideScale_DESC": "调整Slide大小（不影响Wifi Slide）",
+    "MAJSETTING_PROPERTY_SlideShrinkAnimation": "星星缩入动画",
+    "MAJSETTING_PROPERTY_SlideShrinkAnimation_DESC": "划过的箭头向内缩小并淡出，而不是直接消失。只影响画面，不影响判定",
     "MAJSETTING_PROPERTY_SlideSkipping": "Slide跳区",
     "MAJSETTING_PROPERTY_SlideSkipping_DESC": "开启/关闭Slide跳区机制",
     "MAJSETTING_PROPERTY_SlideSortOrder": "Slide排列顺序",

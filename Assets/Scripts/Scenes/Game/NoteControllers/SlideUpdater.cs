@@ -98,7 +98,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                 for (var i = 0; i < len; i++)
                 {
                     var instance = _activatedSlides[i];
-                    if (instance.State == NoteStatus.End)
+                    if (instance.State == NoteStatus.End && !instance.Slide.IsShrinking)
                     {
                         _activatedSlides.RemoveAt(i);
                         i--;
@@ -124,6 +124,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                     if (instanceState > NoteStatus.Start && instanceState < NoteStatus.End)
                     {
                         instance.OnUpdate();
+                    }
+                    else if (instanceState == NoteStatus.End)
+                    {
+                        instance.Slide.UpdateAfterEnd();
                     }
                 }
             }
@@ -171,6 +175,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         {
             public required float AppearTiming { get; init; }
             public required SlideQueueInfo QueueInfo { get; init; }
+            public SlideBase Slide => QueueInfo.SlideObject;
             public NoteStatus State
             {
                 [Il2CppSetOption(Option.NullChecks, false)]
@@ -253,16 +258,19 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
                         _slideInstance!.RestoreAlphaVisualScales();
                         _slideInstance!.OnUpdate();
                         _slideInstance.ApplyAlphaVisuals();
+                        _slideInstance.ShrinkBars();
                         break;
                     case STATE_EX_SLIDE_DROP:
                         _exSlideInstance!.RestoreAlphaVisualScales();
                         _exSlideInstance!.OnUpdate();
                         _exSlideInstance.ApplyAlphaVisuals();
+                        _exSlideInstance.ShrinkBars();
                         break;
                     case STATE_WIFI_DROP:
                         _wifiInstance!.RestoreAlphaVisualScales();
                         _wifiInstance!.OnUpdate();
                         _wifiInstance.ApplyAlphaVisuals();
+                        _wifiInstance.ShrinkBars();
                         break;
                 }
             }

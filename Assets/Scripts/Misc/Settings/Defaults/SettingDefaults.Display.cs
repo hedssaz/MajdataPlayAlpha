@@ -24,6 +24,7 @@ namespace MajdataPlay.Settings
             public const float TouchScale = 1f;
 
             public const float SlideScale = 1f;
+            public const bool SlideShrinkAnimation = false;
 
             public const SlidePathStyle SlidePathStyle = global::MajdataPlay.Settings.SlidePathStyle.Classic;
 

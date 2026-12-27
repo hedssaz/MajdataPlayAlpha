@@ -107,6 +107,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             var hidden = progress >= 1 ? SlideBars.Count : passed > 0
                 ? metadata.JudgeAreaQueue[passed - 1].ArrowProgressFinish : 0;
             if (!IsJudged) hidden = Math.Max(hidden, LastHiddenSlideBarIndex);
+            if (ShrinkBehindGuide(Math.Max(hidden, LastHiddenSlideBarIndex))) return;
             for (var i = 0; i < SlideBars.Count; i++)
                 SlideBars[i].layer = i < hidden ? MajEnv.HIDDEN_LAYER : MajEnv.DEFAULT_LAYER;
         }
@@ -155,6 +156,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             SetActive(false);
             SetStarActive(false);
             SetSlideBarAlpha(0f);
+            InitShrinking();
             SlideLength = SlideBars.Count + 1;
 
             State = NoteStatus.Inited;

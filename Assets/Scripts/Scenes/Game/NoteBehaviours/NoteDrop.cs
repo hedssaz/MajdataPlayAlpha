@@ -450,16 +450,19 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 target.localPosition += rotation * head - target.localRotation * head;
             }
         }
-        void ApplyAlphaScale(Transform target, float x, float y)
+        protected void ApplyAlphaScale(Transform target, float x, float y)
         {
             if (x == 1 && y == 1) return;
-            _alphaUnscaledTransforms[target] = target.localScale;
+            _alphaUnscaledTransforms.TryAdd(target, target.localScale);
             target.localScale = Vector3.Scale(target.localScale, new Vector3(x, y, 1));
         }
+        /// <summary>Whether the note is still drawn after its end.</summary>
+        private protected virtual bool HasVisualsAfterEnd => false;
+
         internal void ApplyAlphaVisuals()
         {
             RestoreAlphaVisualScales();
-            if (IsEnded || !IsInited) return;
+            if ((IsEnded && !HasVisualsAfterEnd) || !IsInited) return;
             if (_alphaAppliedSkinExpression != AlphaExpression)
             {
                 _alphaAppliedSkinExpression = AlphaExpression;

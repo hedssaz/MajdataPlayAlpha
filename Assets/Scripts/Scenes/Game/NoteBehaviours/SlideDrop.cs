@@ -101,6 +101,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             SetActive(false);
             SetStarActive(false);
             SetSlideBarAlpha(0f);
+            InitShrinking();
             SlideLength = SlideBars.Count + 1;
 
             NoteHelper.Sorting.SetPosition(starTransforms[0], StarPositions[0]);
