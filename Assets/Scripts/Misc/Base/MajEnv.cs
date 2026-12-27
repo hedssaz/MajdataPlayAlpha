@@ -323,7 +323,14 @@ namespace MajdataPlay
         private static void InitPath()
         {
 #if UNITY_STANDALONE || UNITY_EDITOR
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            // Files written into the app would break its signature and be lost with the next version.
+            RootDirectory = FileSystem.Directory.Create(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Library/Application Support", Application.productName));
+#else
             RootDirectory = FileSystem.Directory.Open(Path.Combine(Application.dataPath, ".."));
+#endif
             PersistentDirectory = RootDirectory;
             AssetsDirectory = FileSystem.Directory.Open(Application.streamingAssetsPath);
             CacheDirectory = RootDirectory.CreateDirectory("Cache");
