@@ -44,6 +44,9 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
 
         static JudgeGrade ResultOf(NoteDrop note) => PrivateMember.GetField<JudgeGrade>(note, "JudgeResult");
 
+        /// <summary>Gets the bit of an area from A1 to C in <see cref="PointerContact.Areas"/>.</summary>
+        static ulong AreaBit(SensorArea area) => 1UL << (12 + (int)area);
+
         static int Rank(JudgeGrade grade) => Math.Abs(grade - JudgeGrade.Perfect);
 
         /// <summary>A finger inside the ring that points to a key but does not reach its arcade area.</summary>
@@ -251,6 +254,65 @@ namespace MajdataPlay.Tests.Game.Notes.PlayMode
                 _rig.AddContact(new PointerContact { Id = 1, IsOnField = true, HasBegun = seconds < .41f, Position = position * JudgeProfiles.Ring });
             });
             Assert.That(slide.IsFinished, Is.True);
+        }
+
+        /// <summary>
+        /// A finger that rests between the arcade area of A1 and that of the next area does nothing. One that moves there
+        /// traces the slide.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Slide_OnlyTheTracingFingerUsesLargerAreas([Values] bool isTracing)
+        {
+            _rig.SetJudgeProfile(JudgeProfileOption.Mobile);
+            var slide = CreateSlide();
+            yield return null;
+            var start = WideTouchAreas.Center(SensorArea.A1);
+            var center = WideTouchAreas.Center(SensorArea.A2);
+            // Inside the circle of A2, but the test does not press its arcade area.
+            var beside = center + (start - center).normalized * (JudgeProfiles.CircleRadiusA * .9f);
+            Play(.4f, 1.9f, seconds =>
+            {
+                var isMoved = !isTracing || seconds >= 1.2f;
+                SetSensor(SensorArea.A1, seconds > .41f && !(isTracing && seconds >= 1.22f), !isMoved || !isTracing);
+                _rig.AddContact(new PointerContact
+                {
+                    Id = 1, IsOnField = true, HasBegun = seconds < .41f, Position = (isMoved ? beside : start) * JudgeProfiles.Ring,
+                    Areas = isMoved && isTracing ? 0 : AreaBit(SensorArea.A1)
+                });
+            });
+            Assert.That(slide.QueueRemaining, Is.EqualTo(isTracing ? 2 : 3));
+        }
+
+        /// <summary>One finger on B1 hits all touches of one time around it, but not a later one.</summary>
+        [UnityTest]
+        public IEnumerator TouchGroup_IsHitWithOneFinger([Values(JudgeProfileOption.Arcade, JudgeProfileOption.Mobile)] JudgeProfileOption profile)
+        {
+            _rig.SetJudgeProfile(profile);
+            var areas = new[] { SensorArea.B1, SensorArea.B2, SensorArea.B8, SensorArea.E1, SensorArea.C };
+            var touches = Array.ConvertAll(areas, x => _rig.SpawnTouch(GameplayRig.TouchInfo(x)));
+            var later = _rig.SpawnTouch(GameplayRig.TouchInfo(SensorArea.E2, timing: 1.1f));
+            yield return null;
+            Play(.8f, 1.06f, seconds =>
+            {
+                var isOn = seconds > .999f;
+                if (isOn)
+                {
+                    var hasBegun = seconds < 1.001f + Frame / 2;
+                    SetSensor(SensorArea.B1, !hasBegun, true);
+                    _rig.AddContact(new PointerContact
+                    {
+                        Id = 4, IsOnField = true, HasBegun = hasBegun, Position = WideTouchAreas.Center(SensorArea.B1) * JudgeProfiles.Ring,
+                        Areas = AreaBit(SensorArea.B1),
+                        ClickedAreas = hasBegun ? AreaBit(SensorArea.B1) : 0
+                    });
+                }
+            });
+            Assert.That(touches[0].State, Is.EqualTo(NoteStatus.End));
+            for (var i = 1; i < touches.Length; i++)
+            {
+                Assert.That(touches[i].State == NoteStatus.End, Is.EqualTo(profile == JudgeProfileOption.Mobile), $"{areas[i]}");
+            }
+            Assert.That(later.State, Is.Not.EqualTo(NoteStatus.End));
         }
 
         SlideDrop CreateSlide()

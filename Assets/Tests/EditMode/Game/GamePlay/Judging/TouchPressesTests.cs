@@ -169,7 +169,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         {
             foreach (var isClaimed in new[] { false, true })
             {
-                var presses = new TouchPresses(JudgeProfiles.Mobile);
+                var presses = new TouchPresses(JudgeProfiles.Mobile, Neighbors);
                 var note = new Note { Zone = 0, Seconds = 1, Song = new PlayedSong { Presses = presses } };
                 var position = Key(0, .7f);
                 presses.BeginFrame(true);
@@ -191,7 +191,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         [Test]
         public void Mine_OnlyReactsToItsArcadeArea()
         {
-            var presses = new TouchPresses(JudgeProfiles.Mobile);
+            var presses = new TouchPresses(JudgeProfiles.Mobile, Neighbors);
             var mine = new Note { Zone = 0, Seconds = 1, Song = new PlayedSong { Presses = presses } };
             presses.BeginFrame(true);
             presses.AddContact(new TouchContact { Id = 1, Position = Key(0, .7f), HasBegun = true, Seconds = 1, Ticks = 1 }, true);
@@ -203,7 +203,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         [Test]
         public void SecondScreen_PressesNothing()
         {
-            var presses = new TouchPresses(JudgeProfiles.Mobile);
+            var presses = new TouchPresses(JudgeProfiles.Mobile, Neighbors);
             presses.BeginFrame(true);
             presses.AddContact(new TouchContact { Id = 1, Position = Key(0), HasBegun = true, Seconds = 1, Ticks = 1 }, false);
             Assert.That(presses.Pressed, Is.Zero);

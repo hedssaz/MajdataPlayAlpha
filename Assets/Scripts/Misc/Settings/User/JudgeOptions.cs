@@ -37,6 +37,13 @@ namespace MajdataPlay.Settings
         [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
         public float TouchCircles { get; set; } = SettingDefaults.Judge.TouchCircles;
 
+        [Step("0.1")]
+        [Range("0", "1.5")]
+        [DisableValues("0.1", "0.2", "0.3", "0.4", "0.5")]
+        [TranslateValues("0")]
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public float SlideCircles { get; set; } = SettingDefaults.Judge.SlideCircles;
+
         [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
         public bool KeysByDirection { get; set; } = SettingDefaults.Judge.KeysByDirection;
 

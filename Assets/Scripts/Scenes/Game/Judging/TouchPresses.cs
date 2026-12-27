@@ -118,6 +118,8 @@ namespace MajdataPlay.Scenes.Game.Judging
         public ulong Wide;
         /// <summary>The zones of <see cref="Wide"/> that it entered in this frame.</summary>
         public ulong WideEntered;
+        /// <summary>The zones that it left in this frame by moving.</summary>
+        public ulong WideLeft;
     }
 
     /// <summary>
@@ -125,11 +127,13 @@ namespace MajdataPlay.Scenes.Game.Judging
     /// </summary>
     /// <remarks>
     /// The arcade judgement runs first and is not changed, so a press inside an arcade area never gets a worse result.
-    /// Only a press that found no note there can judge a note beside it, and only one: the closest in time, then in
+    /// Only a press that found no note there can judge a tap or hold beside it, and only one: the closest in time, then in
     /// distance. When an early press could still be replaced by a better one, the note waits for that. A direct press that
     /// follows on a note that was already judged this way is ignored, so that it does not hit the next note of its zone.
     /// The only direct presses that change are early ones on a tap by a finger that touches a better note too. They also
     /// wait, and count as in the arcade when nothing better comes.
+    /// Touches are easier, since an early press on one is Critical: a finger gets all of one time that are around it, and
+    /// a moving finger gets each one that it passes.
     /// </remarks>
     internal sealed class TouchPresses
     {
@@ -166,18 +170,26 @@ namespace MajdataPlay.Scenes.Game.Judging
         readonly Dictionary<int, (ulong Wide, int Frame)> _previousWide = new();
         readonly List<int> _endedContacts = new();
         readonly List<TouchContact> _contacts = new();
+        readonly List<SlideFinger> _slideFingers = new();
         readonly JudgeRules _rules;
+        readonly ulong[] _neighbors;
         ulong _claims;
         int _frame;
 
-        public TouchPresses(JudgeRules rules)
+        /// <param name="rules">The rules of the song.</param>
+        /// <param name="neighbors">The zones of the touch areas beside each touch area.</param>
+        public TouchPresses(JudgeRules rules, ulong[] neighbors)
         {
             _rules = rules;
+            _neighbors = neighbors;
             Reset();
         }
 
         /// <summary>The zones that any finger presses.</summary>
         public ulong Pressed { get; private set; }
+
+        /// <summary>The fingers on the screen as the slides see them.</summary>
+        public IReadOnlyList<SlideFinger> SlideFingers => _slideFingers;
 
         /// <summary>The map used for the contacts of the frame.</summary>
         public AreaMap Map { get; } = new();
@@ -189,6 +201,7 @@ namespace MajdataPlay.Scenes.Game.Judging
                 _zones[i] = new Zone { LastSeconds = float.NaN, WideSeconds = float.NaN };
             }
             _contacts.Clear();
+            _slideFingers.Clear();
             _claims = 0;
             Pressed = 0;
         }
@@ -203,6 +216,7 @@ namespace MajdataPlay.Scenes.Game.Judging
                 RemoveEndedContacts();
                 _frame++;
                 Pressed = 0;
+                _slideFingers.Clear();
             }
             for (var i = 0; i < _zones.Length; i++)
             {
@@ -228,8 +242,18 @@ namespace MajdataPlay.Scenes.Game.Judging
             contact.Wide = contact.Direct | NoteZone.FromAreas(0, sensors, Map) | (NoteZone.FromAreas(keys, 0, Map) & 0xFF);
             var previous = _previousWide.TryGetValue(contact.Id, out var known) ? known.Wide : contact.HasBegun ? 0 : contact.Wide;
             contact.WideEntered = contact.Wide & ~previous;
+            contact.WideLeft = previous & ~contact.Wide;
             _previousWide[contact.Id] = (contact.Wide, _frame);
             Pressed |= contact.Wide;
+            if (_rules.SlideCircles > 0)
+            {
+                var traced = isOnField ? WideTouchAreas.Sensors(contact.Position, _rules.SlideCircles) : 0;
+                _slideFingers.Add(new SlideFinger
+                {
+                    Id = contact.Id, Position = contact.Position, Direct = contact.Direct,
+                    Traced = contact.Direct | NoteZone.FromAreas(0, traced, Map)
+                });
+            }
 
             for (var i = 0; i < _zones.Length; i++)
             {
@@ -296,7 +320,8 @@ namespace MajdataPlay.Scenes.Game.Judging
         public bool IsSpent(int zone, float seconds, long ticks)
         {
             ref var item = ref _zones[zone];
-            if (float.IsNaN(item.WideSeconds))
+            // An early press on a touch is Critical, so it cannot spoil the next one.
+            if (float.IsNaN(item.WideSeconds) || (NoteZone.IsTouch(zone)))
             {
                 return false;
             }
@@ -390,9 +415,89 @@ namespace MajdataPlay.Scenes.Game.Judging
             _claims = 0;
         }
 
+        /// <summary>
+        /// Gives a finger that pressed a touch all others of the same time that it covers or that are beside it, as in
+        /// AstroDX. Such a group is meant for a few fingers, and no later note is lost.
+        /// </summary>
+        void AcceptGroup(in TouchContact contact, float groupSeconds)
+        {
+            var reach = GetGroupReach(contact);
+            for (var i = 0; i < _zones.Length; i++)
+            {
+                if ((reach & NoteZone.Bit(i)) != 0 && Math.Abs(_zones[i].HeadSeconds - groupSeconds) <= JudgeProfiles.SimultaneousSec)
+                {
+                    TryAcceptTouch(i, contact);
+                }
+            }
+        }
+
+        /// <summary>Gives a moving finger the touches whose areas it enters or leaves, as in AstroDX.</summary>
+        void AcceptPassedTouches(in TouchContact contact)
+        {
+            var passed = contact.HasBegun ? 0 : contact.WideEntered | contact.WideLeft;
+            for (var i = 0; passed != 0 && i < _zones.Length; i++)
+            {
+                if ((passed & NoteZone.Bit(i)) != 0)
+                {
+                    TryAcceptTouch(i, contact);
+                }
+            }
+        }
+
+        bool TryAcceptTouch(int index, in TouchContact contact)
+        {
+            ref var zone = ref _zones[index];
+            if (!NoteZone.IsTouch(index) || zone.Head is not { } head || zone.IsHeadDirectOnly)
+            {
+                return false;
+            }
+            Accept(index, new Press
+            {
+                Target = head, Seconds = contact.Seconds, Error = contact.Seconds - zone.HeadSeconds, Contact = contact.Id
+            });
+            return true;
+        }
+
+        /// <summary>Gets the zones of a finger and those beside the touch areas that it presses in the arcade.</summary>
+        ulong GetGroupReach(in TouchContact contact)
+        {
+            var zones = contact.Wide;
+            for (var i = 0; i < WideTouchAreas.SensorCount; i++)
+            {
+                if ((contact.Direct & NoteZone.Bit(NoteZone.FromTouch((SensorArea)i))) != 0)
+                {
+                    zones |= _neighbors[i];
+                }
+            }
+            return zones;
+        }
+
+        /// <summary>Gets the time of a touch that the finger judged in its arcade area in this frame.</summary>
+        float? FindDirectTouch(in TouchContact contact)
+        {
+            for (var i = 0; i < _zones.Length; i++)
+            {
+                if (NoteZone.IsTouch(i) && (contact.DirectEntered & NoteZone.Bit(i)) != 0 && _zones[i] is { HadHead: true, Head: null })
+                {
+                    return _zones[i].LastSeconds;
+                }
+            }
+            return null;
+        }
+
         void Assign(in TouchContact contact)
         {
-            if (contact.WideEntered == 0 || (contact.Direct & _claims) != 0)
+            if (FindDirectTouch(contact) is { } groupSeconds)
+            {
+                AcceptGroup(contact, groupSeconds);
+                return;
+            }
+            if ((contact.Direct & _claims) != 0)
+            {
+                return;
+            }
+            AcceptPassedTouches(contact);
+            if (contact.WideEntered == 0)
             {
                 return;
             }
@@ -454,7 +559,11 @@ namespace MajdataPlay.Scenes.Game.Judging
             };
             // An early press on a touch is always Critical. A finger that slides past a key is less certain than a tap.
             var limit = contact.HasBegun ? JudgeProfiles.EarlyPressLimit : (float)JudgeProfiles.TapWindow[0];
-            if (NoteZone.IsTouch(bestZone) || press.Error >= -limit)
+            if (NoteZone.IsTouch(bestZone))
+            {
+                AcceptGroup(contact, best.HeadSeconds);
+            }
+            else if (press.Error >= -limit)
             {
                 Accept(bestZone, press);
             }

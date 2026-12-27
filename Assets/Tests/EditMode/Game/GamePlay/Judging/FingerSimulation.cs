@@ -59,6 +59,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             public float? Error;
             public bool IsDone;
             public PlayedSong Song = null!;
+            public List<Note>? Group;
 
             public void AcceptTouch(float seconds)
             {
@@ -91,11 +92,53 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
             /// <summary>Plays a chart and gets its notes in the order of their times.</summary>
             public static List<Note> Play(IEnumerable<(int Zone, float Seconds)> chart, List<Finger> fingers, JudgeRules rules, IAreas? areas = null)
             {
-                var song = new PlayedSong { Presses = rules.HasWideAreas ? new TouchPresses(rules) : null, Areas = areas ?? new SmallAreas() };
+                var song = new PlayedSong { Presses = rules.HasWideAreas ? new TouchPresses(rules, Neighbors) : null, Areas = areas ?? new SmallAreas() };
                 song.Notes = chart.OrderBy(x => x.Seconds)
                     .Select(x => new Note { Zone = x.Zone, Seconds = x.Seconds, Song = song }).ToList();
+                song.FindGroups();
                 song.Run(fingers);
                 return song.Notes;
+            }
+
+            /// <summary>Hits the other touches of a group when more than half of it is hit, as TouchGroup does.</summary>
+            void HitGroups(float now)
+            {
+                foreach (var note in Notes)
+                {
+                    if (note.IsDone || note.Group is not { } group || now < note.Seconds - Early)
+                    {
+                        continue;
+                    }
+                    var hit = group.Where(x => x.Error is not null).ToList();
+                    if (hit.Count * 2 > group.Count)
+                    {
+                        note.AcceptTouch(note.Seconds + hit[0].Error!.Value);
+                    }
+                }
+            }
+
+            /// <summary>Joins the simultaneous touches on neighboring areas.</summary>
+            void FindGroups()
+            {
+                foreach (var touches in Notes.Where(x => NoteZone.IsTouch(x.Zone)).GroupBy(x => x.Seconds))
+                {
+                    foreach (var note in touches)
+                    {
+                        if (note.Group is not null)
+                        {
+                            continue;
+                        }
+                        var group = note.Group = new List<Note> { note };
+                        for (var i = 0; i < group.Count; i++)
+                        {
+                            foreach (var other in touches.Where(x => x.Group is null && AreNeighbors(group[i].Zone, x.Zone)))
+                            {
+                                other.Group = group;
+                                group.Add(other);
+                            }
+                        }
+                    }
+                }
             }
 
             void Run(List<Finger> fingers)
@@ -140,6 +183,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                         Step(note, now, clicks);
                     }
                     Presses?.Assign(now);
+                    HitGroups(now);
                 }
             }
 
@@ -187,7 +231,103 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         internal static float Badness(Note note) => note.Error is not { } error ? 1f
             : NoteZone.IsTouch(note.Zone) ? Math.Max(0, error - .15f) : Math.Abs(error);
 
+        /// <summary>Checks whether two touches belong to one group. This is the table of NoteLoader.</summary>
+        internal static bool AreNeighbors(int zone, int other) => IsNeighbor(zone, other) || IsNeighbor(other, zone);
+
+        internal static readonly ulong[] Neighbors = Enumerable.Range(0, WideTouchAreas.SensorCount)
+            .Select(x => Enumerable.Range(0, WideTouchAreas.SensorCount)
+                .Where(y => AreNeighbors(NoteZone.FromTouch((SensorArea)x), NoteZone.FromTouch((SensorArea)y)))
+                .Aggregate(0UL, (mask, y) => mask | NoteZone.Bit(NoteZone.FromTouch((SensorArea)y)))).ToArray();
+
+        static bool IsNeighbor(int zone, int other)
+        {
+            var (from, to) = (NoteZone.AreaOf(zone), NoteZone.AreaOf(other));
+            var index = (from - SensorArea.A1) % 8;
+            return from switch
+            {
+                <= SensorArea.A8 => to == SensorArea.B1 + index || to == SensorArea.D1 + index || to == SensorArea.D1 + (index + 1) % 8 ||
+                                    to == SensorArea.E1 + index || to == SensorArea.E1 + (index + 1) % 8,
+                <= SensorArea.B8 => to == SensorArea.C || to == SensorArea.B1 + (index + 1) % 8 || to == SensorArea.E1 + index ||
+                                    to == SensorArea.E1 + (index + 1) % 8,
+                >= SensorArea.D1 and <= SensorArea.D8 => to == SensorArea.E1 + (from - SensorArea.D1),
+                _ => false
+            };
+        }
+
         internal static Vector2 Center(int zone) => NoteZone.Center(zone, new AreaMap());
+
+        internal static readonly string[] TouchKinds =
+        {
+            "group, 1 finger", "group, 2 fingers", "group, 3 fingers", "group, sliding", "fast groups, 2 fingers", "run, taps", "run, sliding"
+        };
+
+        /// <summary>Creates touches on neighboring areas and fingers that play them.</summary>
+        /// <param name="aim">The limit of the aiming error in ring radii.</param>
+        internal static ((int, float)[] Notes, List<Finger> Fingers) TouchPattern(string kind, Random random, float aim)
+        {
+            var notes = new List<(int, float)>();
+            var fingers = new List<Finger>();
+            float Spread(float size) => (float)(random.NextDouble() * 2 - 1) * size;
+            Vector2 Aim(Vector2 position) => position + new Vector2(Spread(aim), Spread(aim));
+            var isRun = kind.StartsWith("run");
+            var step = isRun ? .0625f + (float)random.NextDouble() * .04f : kind.StartsWith("fast") ? .2f : .5f;
+            var zone = NoteZone.FromTouch(SensorArea.B1 + random.Next(25));
+            var path = new List<Vector2>();
+            for (var beat = 0; beat < (isRun ? 24 : 8); beat++)
+            {
+                var seconds = 1 + beat * step;
+                if (isRun)
+                {
+                    // Each touch is beside the one before it.
+                    var next = Enumerable.Range(NoteZone.FromTouch(SensorArea.B1), 25).Where(x => AreNeighbors(zone, x)).ToList();
+                    zone = next[random.Next(next.Count)];
+                    notes.Add((zone, seconds));
+                    path.Add(Aim(Center(zone)));
+                    if (kind == "run, taps")
+                    {
+                        fingers.Add(Tap(seconds + Spread(.04f), path[beat], .07f));
+                    }
+                    continue;
+                }
+                var group = new List<int> { NoteZone.FromTouch(SensorArea.B1 + random.Next(25)) };
+                var size = random.Next(3, 8);
+                while (group.Count < size)
+                {
+                    var beside = Enumerable.Range(NoteZone.FromTouch(SensorArea.B1), 25)
+                        .Where(x => !group.Contains(x) && group.Any(y => AreNeighbors(x, y))).ToList();
+                    group.Add(beside[random.Next(beside.Count)]);
+                }
+                notes.AddRange(group.Select(x => (x, seconds)));
+                if (kind == "group, sliding")
+                {
+                    // One finger wipes over the group in 150 ms.
+                    var stops = group.OrderBy(x => Center(x).x).Select(x => Aim(Center(x))).ToList();
+                    var begin = seconds - .05f + Spread(.03f);
+                    fingers.Add(new Finger(begin, begin + .15f, now => Along(stops, (now - begin) / .15f)));
+                    continue;
+                }
+                var count = kind.Contains("1") ? 1 : kind.Contains("2") ? 2 : 3;
+                // The fingers share the group from left to right.
+                var parts = group.OrderBy(x => Center(x).x).Select((x, i) => (x, i * count / size)).GroupBy(x => x.Item2);
+                foreach (var part in parts)
+                {
+                    var center = part.Aggregate(Vector2.zero, (sum, x) => sum + Center(x.x)) / part.Count();
+                    fingers.Add(Tap(seconds + Spread(.04f), Aim(center), .08f));
+                }
+            }
+            if (kind == "run, sliding")
+            {
+                fingers.Add(new Finger(1, 1 + 23 * step, now => Along(path, (now - 1) / (23 * step))));
+            }
+            return (notes.ToArray(), fingers);
+        }
+
+        static Vector2 Along(List<Vector2> points, float progress)
+        {
+            var at = Mathf.Clamp01(progress) * (points.Count - 1);
+            var index = Math.Min((int)at, points.Count - 2);
+            return Vector2.Lerp(points[index], points[index + 1], at - index);
+        }
 
         internal static IEnumerable<(string Name, (int, float)[] Notes)> Patterns()
         {

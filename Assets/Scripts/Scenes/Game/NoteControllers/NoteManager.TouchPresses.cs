@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using MajdataPlay.Alpha;
 using MajdataPlay.IO;
 using MajdataPlay.Numerics;
@@ -23,7 +25,20 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         internal void InitRules()
         {
             Rules = MajEnv.UserSettings is { } settings ? JudgeRules.From(settings.Judge) : JudgeProfiles.Arcade;
-            _touchPresses = !USERSETTING_IS_AUTOPLAY && (Rules.HasWideAreas || Rules.SlideIntoKeys) ? new TouchPresses(Rules) : null;
+            _touchPresses = !USERSETTING_IS_AUTOPLAY && (Rules.HasWideAreas || Rules.SlideCircles > 0 || Rules.SlideIntoKeys) ? new TouchPresses(Rules, GetNeighbors()) : null;
+        }
+
+        static ulong[] GetNeighbors()
+        {
+            var neighbors = new ulong[WideTouchAreas.SensorCount];
+            for (var i = 0; i < neighbors.Length; i++)
+            {
+                foreach (var area in NoteLoader.GetTouchNeighbors((SensorArea)i))
+                {
+                    neighbors[i] |= NoteZone.Bit(NoteZone.FromTouch(area));
+                }
+            }
+            return neighbors;
         }
 
         void UpdateTouchPresses(bool isNewInput)
@@ -140,6 +155,14 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
         /// <summary>Checks whether the last click of a touch area belongs to the note before.</summary>
         internal bool IsPressSpent(in TouchQueueInfo queue, float pressSec) =>
             _touchPresses?.IsSpent(NoteZone.FromTouch(queue.SensorPos), pressSec, _usedClickTicks) == true;
+
+        /// <summary>The fingers on the screen, when slides have larger areas.</summary>
+        internal IReadOnlyList<SlideFinger> SlideFingers => _touchPresses?.SlideFingers ?? (IReadOnlyList<SlideFinger>)Array.Empty<SlideFinger>();
+
+        /// <summary>Checks whether a finger that traces a slide presses one of its next areas.</summary>
+        internal bool IsTraced(SensorArea area, SlideTracers? tracers, bool isStarMoving) =>
+            tracers is not null && _touchPresses is { } presses && !AlphaNoiseInputGate.IsBlocked(area) &&
+            tracers.Check(presses.SlideFingers, NoteZone.FromTouch(area), isStarMoving);
 
         /// <summary>Checks whether a finger is on the wide area of a zone.</summary>
         bool IsWidePressed(int zone) =>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using MajdataPlay.IO;
+using MajdataPlay.Scenes.Game;
 using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Tests.Game.IO;
 using NUnit.Framework;
@@ -15,7 +16,7 @@ using static MajdataPlay.Tests.Game.GamePlay.Judging.FingerSimulation;
 namespace MajdataPlay.Tests.Game.GamePlay.Judging
 {
     /// <summary>Compares the arcade and the mobile profile with fingers of normal size on the real touch areas.</summary>
-    public sealed class JudgeProfileComparisonTests
+    public sealed partial class JudgeProfileComparisonTests
     {
         /// <summary>The touch areas of the game, read by the class that reads the touchscreen.</summary>
         sealed class RealAreas : IAreas
@@ -140,6 +141,48 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
         }
 
         [Test]
+        public void Neighbors_AreThoseOfTheNoteLoader()
+        {
+            for (var i = 0; i < WideTouchAreas.SensorCount; i++)
+            {
+                var expected = 0UL;
+                foreach (var area in NoteLoader.GetTouchNeighbors((SensorArea)i))
+                {
+                    expected |= NoteZone.Bit(NoteZone.FromTouch(area));
+                }
+                Assert.That(Neighbors[i], Is.EqualTo(expected), $"{(SensorArea)i}");
+            }
+        }
+
+        /// <summary>Plays groups of touches and quick runs with one to three fingers.</summary>
+        [Test]
+        public void TouchGroups_AreEasierThanInTheArcadeProfile([ValueSource(typeof(FingerSimulation), nameof(TouchKinds))] string kind,
+                                                               [Values(.08f, .15f, .25f)] float aim)
+        {
+            var arcadeGrades = new int[5];
+            var mobileGrades = new int[5];
+            for (var seed = 0; seed < 25; seed++)
+            {
+                var (chart, fingers) = TouchPattern(kind, new Random(seed), aim);
+                foreach (var note in PlayedSong.Play(chart, fingers, JudgeProfiles.Arcade, new RealAreas(_camera)))
+                {
+                    arcadeGrades[Grade(note)]++;
+                }
+                foreach (var note in PlayedSong.Play(chart, fingers, JudgeProfiles.Mobile, new RealAreas(_camera)))
+                {
+                    mobileGrades[Grade(note)]++;
+                }
+            }
+            TestContext.WriteLine($"{kind} | aim {aim} | {string.Join(" ", arcadeGrades)} | {string.Join(" ", mobileGrades)}");
+            Assert.That(mobileGrades[4], Is.LessThanOrEqualTo(arcadeGrades[4]));
+            Assert.That(mobileGrades[0], Is.GreaterThanOrEqualTo(arcadeGrades[0]));
+            if (!kind.StartsWith("run"))
+            {
+                Assert.That(mobileGrades[4], Is.LessThan(arcadeGrades.Sum() * .05f));
+            }
+        }
+
+        [Test]
         public void MobileAreas_ContainTheRealAreas_AndAreLarger()
         {
             var areas = new RealAreas(_camera);
@@ -152,7 +195,7 @@ namespace MajdataPlay.Tests.Game.GamePlay.Judging
                 areas.BeginFrame();
                 var (direct, _) = areas.Read(i, position, true, 1);
                 areas.EndFrame();
-                var presses = new TouchPresses(JudgeProfiles.Mobile);
+                var presses = new TouchPresses(JudgeProfiles.Mobile, Neighbors);
                 presses.BeginFrame(true);
                 presses.AddContact(new TouchContact { Id = i, Position = position, HasBegun = true, Direct = direct, DirectEntered = direct }, true);
                 Assert.That(direct & ~presses.Pressed, Is.Zero);

@@ -311,6 +311,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             }
             Array.Clear(_lastTriggerAreas, 0, _lastTriggerAreas.Length);
             var isAnyAreaTriggered = false;
+            var input = new SlideInput(this);
             for (var x = 0; x < JudgeQueues.Length; x++)
             {
                 ref var queueMemory = ref JudgeQueues[x];
@@ -319,48 +320,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     continue;
                 }
                 
-                for (; !queueMemory.IsEmpty;)
-                {
-                    var queue = queueMemory.Span;
-                    ref var first = ref queue[0];
-                    CheckArea(ref first);
-
-                    // Check the areas after it, as far as the ones before them can be skipped
-
-                    var reached = -1;
-                    var last = Math.Min(queue.Length - 1, first.On ? Math.Max(1, Rules.SlideAreasAhead) : Rules.SlideAreasAhead);
-                    for (var i = 1; i <= last && (queue[i - 1].IsSkippable || queue[i - 1].On); i++)
-                    {
-                        CheckArea(ref queue[i]);
-                        if (queue[i].On)
-                        {
-                            reached = i;
-                            break;
-                        }
-                    }
-                    if (reached > 0)
-                    {
-                        _lastTriggerAreas[x] = queue[reached];
-                        isAnyAreaTriggered = true;
-                        queueMemory = queueMemory.Slice(queue[reached].IsFinished ? reached + 1 : reached);
-                        continue;
-                    }
-
-                    // Finally check the first area
-
-                    if (first.IsFinished)
-                    {
-                        queueMemory = queueMemory.Slice(1);
-                        _lastTriggerAreas[x] = first;
-                        isAnyAreaTriggered = true;
-                    }
-                    else if (first.On)
-                    {
-                        _lastTriggerAreas[x] = first;
-                        isAnyAreaTriggered = true;
-                    }
-                    break;
-                }
+                isAnyAreaTriggered |= SlideProgress.Advance(ref queueMemory, Rules.SlideAreasAhead, ref input, ref _lastTriggerAreas[x]);
             }
             return new()
             {
@@ -369,17 +329,36 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             };
         }
 
-        void CheckArea(ref SlideArea slideArea)
+        /// <summary>The areas under the fingers.</summary>
+        readonly struct SlideInput : ISlideInput
         {
-            var areas = slideArea.IncludedAreas;
-            for (var i = 0; i < areas.Length; i++)
+            readonly SlideBase _slide;
+            readonly SlideTracers? _tracers;
+            readonly bool _isStarMoving;
+
+            public SlideInput(SlideBase slide)
             {
-                var arcadeState = NoteManager.GetSensorStatusInThisFrame(areas[i], true);
+                _slide = slide;
                 // Mines keep the arcade areas.
-                var state = IsMine ? arcadeState : NoteManager.GetSensorStatusInThisFrame(areas[i]);
-                slideArea.Check(areas[i], state, arcadeState);
+                _tracers = slide.Rules.SlideCircles > 0 && !slide.IsMine ? slide.Tracers : null;
+                _isStarMoving = slide.ThisFrameSec >= slide.StarStartTiming;
+                _tracers?.BeginFrame(slide.NoteManager.SlideFingers);
+            }
+
+            public bool IsPressed(SensorArea area, out bool isArcadePressed)
+            {
+                isArcadePressed = _slide.NoteManager.CheckSensorStatusInThisFrame(area, SwitchStatus.On, true);
+                return _slide.NoteManager.IsTraced(area, _tracers, _isStarMoving) || isArcadePressed;
             }
         }
+
+        /// <summary>The fingers that trace the slide. The parts of a connected slide share them.</summary>
+        SlideTracers Tracers => Parent is SlideBase parent ? parent.Tracers : _tracers;
+
+        readonly SlideTracers _tracers = new();
+
+        /// <summary>The time when the star of the whole slide starts to move.</summary>
+        float StarStartTiming => Parent is SlideBase parent ? parent.StarStartTiming : StartTiming;
 
         /// <summary>Keeps a finger that starts or traces the slide from pressing the notes beside it.</summary>
         void ClaimAreas()

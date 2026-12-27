@@ -19,6 +19,9 @@ namespace MajdataPlay.Scenes.Game.Judging
         /// <summary>The size of the round touch areas relative to AstroDX, or zero to use only the arcade areas.</summary>
         public float TouchCircles { get; init; }
 
+        /// <summary>The size of the round touch areas for a finger that traces a slide, or zero to use only the arcade areas.</summary>
+        public float SlideCircles { get; init; }
+
         /// <summary>Presses the key that a finger points to, also inside the ring.</summary>
         public bool KeysByDirection { get; init; }
 
@@ -36,6 +39,7 @@ namespace MajdataPlay.Scenes.Game.Judging
         public bool IsSameAs(JudgeRules other) =>
             SlideWindow == other.SlideWindow && SlideDistance == other.SlideDistance &&
             SlideAreasAhead == other.SlideAreasAhead && Math.Abs(TouchCircles - other.TouchCircles) < .01f &&
+            Math.Abs(SlideCircles - other.SlideCircles) < .01f &&
             KeysByDirection == other.KeysByDirection && SlideIntoKeys == other.SlideIntoKeys &&
             HoldReleases == other.HoldReleases;
 
@@ -52,6 +56,7 @@ namespace MajdataPlay.Scenes.Game.Judging
             SlideDistance = options.SlideDistance,
             SlideAreasAhead = options.SlideAreasAhead,
             TouchCircles = options.TouchCircles,
+            SlideCircles = options.SlideCircles,
             KeysByDirection = options.KeysByDirection,
             SlideIntoKeys = options.SlideIntoKeys,
             HoldReleases = options.HoldReleases
@@ -93,6 +98,7 @@ namespace MajdataPlay.Scenes.Game.Judging
             SlideDistance = true,
             SlideAreasAhead = 1,    // section 2, SlideTolerance
             TouchCircles = 1f,      // section 2, TouchSensorRadius
+            SlideCircles = 1f,      // the same, but only for fingers that trace the slide, see SlideTracers
             KeysByDirection = true, // section 4
             SlideIntoKeys = true,   // section 1.2
             HoldReleases = true     // section 1.4
@@ -118,6 +124,7 @@ namespace MajdataPlay.Scenes.Game.Judging
             options.SlideDistance = values.SlideDistance;
             options.SlideAreasAhead = values.SlideAreasAhead;
             options.TouchCircles = values.TouchCircles;
+            options.SlideCircles = values.SlideCircles;
             options.KeysByDirection = values.KeysByDirection;
             options.SlideIntoKeys = values.SlideIntoKeys;
             options.HoldReleases = values.HoldReleases;
@@ -176,6 +183,12 @@ namespace MajdataPlay.Scenes.Game.Judging
         /// right on a note that is already judged is also preferred by this time over a note beside it.
         /// </summary>
         public const float EarlyPressLimit = .050f;
+
+        /// <summary>
+        /// Own choice: how far a finger moves, in ring radii, until it traces the slide that it pressed. AstroDX advances
+        /// a slide with every finger. The value is above the trembling of a finger that rests on a hold.
+        /// </summary>
+        public const float SlideTraceDistance = .15f;
 
         /// <summary>Own choice: notes that differ less than this, in seconds, count as simultaneous.</summary>
         public const float SimultaneousSec = .001f;
