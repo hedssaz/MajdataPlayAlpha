@@ -399,6 +399,11 @@ namespace MajdataPlay.IO
                     UpdateGameplayClicks(buttonPressTicks, sensorPressTicks);
                     _publishedClicks = frame;
                     PublishCurrentUiInputFrame();
+                    if (GameDeviceManager.ScreenTouchPanel.HasCanceledPress)
+                    {
+                        // The system took the touch over, so its end is neither a release nor a click.
+                        UiInputRouter.CancelActive();
+                    }
                 }
             }
         }

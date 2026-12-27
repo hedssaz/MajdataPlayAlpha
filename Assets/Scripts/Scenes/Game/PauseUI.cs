@@ -211,6 +211,11 @@ namespace MajdataPlay.Scenes.Game
                 var touch = touches[i];
                 if (touch.valid)
                 {
+                    if (touch.phase == UnityEngine.InputSystem.TouchPhase.Canceled)
+                    {
+                        CancelPointer(touch.touchId);
+                        continue;
+                    }
                     UpdatePointer(touch.touchId, touch.screenPosition, touch.began, touch.ended);
                 }
             }
@@ -224,6 +229,23 @@ namespace MajdataPlay.Scenes.Game
                 }
             }
             UpdateHold();
+        }
+
+        /// <summary>Forgets a touch that the system took over.</summary>
+        void CancelPointer(int id)
+        {
+            if (_pointerOnButton == id)
+            {
+                ResetPress();
+            }
+            foreach (var button in _menuButtons)
+            {
+                if (button.Pointer == id)
+                {
+                    button.Pointer = null;
+                    button.Background.color = button.Color;
+                }
+            }
         }
 
         void UpdatePointer(int id, Vector2 position, bool began, bool ended)

@@ -628,6 +628,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   local_key: MAJTEXT_LIST_INPUT_HINT
   mobile_key: MAJTEXT_LIST_TOUCH_HINT
+  landscape_key: MAJTEXT_LIST_LANDSCAPE_HINT
 --- !u!114 &71506963
 MonoBehaviour:
   m_ObjectHideFlags: 0

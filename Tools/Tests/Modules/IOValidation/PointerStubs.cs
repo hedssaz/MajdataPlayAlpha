@@ -18,6 +18,10 @@ namespace UnityEngine
     }
 
     public sealed class Camera { }
+
+    public struct Rect { public bool Contains(Vector3 point) => false; }
+
+    public static class Screen { public static float dpi => 0; }
 }
 
 namespace UnityEngine.InputSystem.Controls
@@ -106,8 +110,21 @@ namespace MajdataPlay.IO
     // Geometry/raycast is outside this protocol harness. Each test assigns the
     // packed result for a symbolic position and exercises production samplers,
     // frame state, per-pointer histories, and click counting without Unity.
+    internal static class InputManager
+    {
+        public static UnityEngine.Rect GameplayExcludedArea => default;
+    }
+
     internal static class ScreenTouchMapper
     {
+        public static bool IsBesidePicture(UnityEngine.Camera camera, UnityEngine.Vector3 position) => false;
+        public static bool IsAtTopEdge(UnityEngine.Vector3 position) => false;
+        public static bool TryGetFieldPosition(UnityEngine.Camera camera, UnityEngine.Vector3 position, out UnityEngine.Vector2 fieldPosition)
+        {
+            fieldPosition = default;
+            return camera != null;
+        }
+
         public static bool IsInitialized { get; set; } = true;
         public static bool UseOuterTouchAsSensor { get; set; }
         public static readonly Dictionary<int, ulong> PositionReports = new();

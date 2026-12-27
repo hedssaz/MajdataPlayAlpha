@@ -39,9 +39,10 @@ namespace MajdataPlay.Scenes.List
         /// <param name="elapsed">Menu time step in seconds.</param>
         /// <param name="hasSong">Whether a practice target exists.</param>
         /// <param name="online">Whether logout is available.</param>
+        /// <param name="refreshWithSearch">Whether holding the search button refreshes, where the secondary screen presses nothing.</param>
         /// <returns>At most one command to apply to the current selection.</returns>
         internal ListButtonCommand Update(ref UiInputContext context, ListInputActions actions,
-            float elapsed, bool hasSong, bool online)
+            float elapsed, bool hasSong, bool online, bool refreshWithSearch = false)
         {
             var start = context.Read(actions.Start);
             var searchOrRefresh = context.Read(actions.SearchOrRefresh);
@@ -49,11 +50,13 @@ namespace MajdataPlay.Scenes.List
             var previous = context.TryConsume(actions.PreviousSong, UiTrigger.Held);
             var logout = context.TryConsume(actions.Logout, UiTrigger.Held);
             // Sample delayed actions on every frame, including frames won by another command.
-            var search = context.TryConsume(actions.Search, UiTrigger.ClickCompleted);
+            var searchButton = context.Read(actions.Search);
+            var search = context.TryConsume(actions.Search, refreshWithSearch ? UiTrigger.ReleaseCompleted : UiTrigger.ClickCompleted);
+            var isRefreshing = searchOrRefresh.IsPressed || (refreshWithSearch && searchButton.IsPressed);
             var settings = context.TryConsume(actions.Settings, UiTrigger.ClickCompleted);
 
             _logout.Advance(logout, elapsed);
-            _refresh.Advance(searchOrRefresh.IsPressed, elapsed);
+            _refresh.Advance(isRefreshing, elapsed);
             if (!start.IsPressed || !hasSong)
             {
                 _practice.Cancel();
@@ -93,7 +96,7 @@ namespace MajdataPlay.Scenes.List
             {
                 return online && _logout.IsAtLeast(1f) ? ListButtonCommand.Logout : ListButtonCommand.None;
             }
-            if (searchOrRefresh.IsPressed)
+            if (isRefreshing)
             {
                 return _refresh.IsAtLeast(3f) ? ListButtonCommand.Refresh : ListButtonCommand.None;
             }

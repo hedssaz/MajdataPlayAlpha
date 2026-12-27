@@ -35,6 +35,8 @@
     <Compile Include="../../../../Assets/Scripts/IO/Devices/General/ScreenTouchPanelDevice.cs" Link="Production/ScreenTouchPanelDevice.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/General/MouseTouchPanelDevice.cs" Link="Production/MouseTouchPanelDevice.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Devices/General/PointerInputState.cs" Link="Production/PointerInputState.cs" />
+    <Compile Include="../../../../Assets/Scripts/IO/Devices/General/PointerContact.cs" Link="Production/PointerContact.cs" />
+    <Compile Include="../../../../Assets/Scripts/IO/Base/Enums/SensorArea.cs" Link="Production/SensorArea.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/KeyboardHelper.cs" Link="Production/KeyboardHelper.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Base/KeyCode.cs" Link="Production/KeyCode.cs" />
     <Compile Include="../../../../Assets/Scripts/IO/Base/Enums/ButtonZone.cs" Link="Production/ButtonZone.cs" />

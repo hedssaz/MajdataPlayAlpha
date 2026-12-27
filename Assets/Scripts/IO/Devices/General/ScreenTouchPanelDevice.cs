@@ -15,6 +15,9 @@ namespace MajdataPlay.IO
         float _maxTouchRadius = -1f;
 
         public bool IsConnected { get; private set; }
+
+        /// <summary>Gets whether the system took over a touch in this frame that pressed something.</summary>
+        internal bool HasCanceledPress => _state.HasCanceledPress;
         public ReadOnlySpan<int> ButtonClickedCount => _state.ButtonClickedCount;
         public ReadOnlySpan<int> SensorClickedCount => _state.SensorClickedCount;
 
@@ -39,6 +42,11 @@ namespace MajdataPlay.IO
                 {
                     var touch = touches[i];
                     if (!touch.valid) continue;
+                    if (touch.phase == TouchPhase.Canceled)
+                    {
+                        _state.CancelPointer(touch.touchId);
+                        continue;
+                    }
                     var radius = touch.radius.magnitude;
                     var pressTicks = GetPressTicks(touch, InputClock.Now);
                     _state.AddPointer(touch.touchId, touch.screenPosition,

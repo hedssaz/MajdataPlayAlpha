@@ -81,6 +81,16 @@ internal static partial class Program
             Check(!touch.IsSensorCurrentlyOn(16) && touch.SensorClickedCount[16] == 0,
                 "Invalid contacts release prior state and do not create counts");
 
+            Touch.activeTouches = new[] { Contact(101, 1) };
+            touch.OnPreUpdate();
+            Touch.activeTouches = new[] { Contact(101, 1, TouchPhase.Canceled) };
+            touch.OnPreUpdate();
+            Check(!touch.IsSensorCurrentlyOn(16) && touch.SensorClickedCount[16] == 0 && touch.HasCanceledPress,
+                "A contact that the system takes over is gone at once and reported");
+            Touch.activeTouches = new[] { Contact(101, 1) };
+            touch.OnPreUpdate();
+            Check(touch.SensorClickedCount[16] == 1 && !touch.HasCanceledPress, "A canceled contact removes its ID history");
+
             Touch.activeTouches = new[] { Contact(1, 2) };
             touch.OnPreUpdate();
             SceneSwitcher.MainCamera = null;

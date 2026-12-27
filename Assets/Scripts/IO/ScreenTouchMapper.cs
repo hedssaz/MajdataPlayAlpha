@@ -71,6 +71,59 @@ namespace MajdataPlay.IO
         /// <summary>Left, top, right and bottom edges of the secondary screen.</summary>
         public static Vector4 SubScreenEdge { get; set; }
 
+        /// <summary>The radius of the round picture in units of the scene.</summary>
+        internal const float PictureRadius = 5.4f;
+
+        /// <summary>
+        /// How far from the center a touch may begin during play, because fingers also land just outside of the ring:
+        /// 1.369 times the radius of the ring.
+        /// </summary>
+        internal const float GameplayBeginLimit = 1.369f * 4.8f;
+
+        /// <summary>The height of the strip at the top of the screen where the system takes its gestures, in inches.</summary>
+        private const float TopStripInches = 0.18f;
+
+        /// <summary>The height of that strip relative to the screen when its resolution is unknown.</summary>
+        private const float TopStripFallback = 0.03f;
+
+        /// <summary>
+        /// Gets or sets whether the picture stands alone in a wide screen. Then the space beside it, with or without the
+        /// secondary screen, does not press anything.
+        /// </summary>
+        public static bool HasSideSpace { get; set; }
+
+        /// <summary>Gets or sets the distance from the center beyond which a new touch is beside the picture.</summary>
+        internal static float BeginLimit { get; set; } = PictureRadius;
+
+        /// <summary>Gets or sets whether the system has gestures that begin at the top edge of the screen.</summary>
+        internal static bool HasTopEdgeGestures { get; set; } =
+#if UNITY_ANDROID || UNITY_IOS
+            true;
+#else
+            false;
+#endif
+
+        /// <summary>Checks whether a touch that begins at a position is meant for something other than the picture.</summary>
+        internal static bool IsBesidePicture(Camera camera, Vector3 position)
+        {
+            return HasSideSpace && camera != null &&
+                   ((Vector2)camera.ScreenToWorldPoint(position)).sqrMagnitude > BeginLimit * BeginLimit;
+        }
+
+        /// <summary>
+        /// Checks whether a touch that begins at a position could become a system gesture. Never during play, where a
+        /// touch must not wait.
+        /// </summary>
+        internal static bool IsAtTopEdge(Vector3 position)
+        {
+            if (!HasTopEdgeGestures || !HasSideSpace || BeginLimit > PictureRadius)
+            {
+                return false;
+            }
+            var height = Screen.dpi > 0f ? TopStripInches * Screen.dpi : TopStripFallback * Screen.height;
+            return position.y >= Screen.height - height;
+        }
+
         public static void Init(IReadOnlyDictionary<int, int> instanceID2SensorIndexMappingTable)
         {
             if (IsInitialized) return;
@@ -125,6 +178,7 @@ namespace MajdataPlay.IO
 
         public static void OnPreUpdate()
         {
+            BeginLimit = SceneSwitcher.CurrentScene == MajScenes.Game ? GameplayBeginLimit : PictureRadius;
             var touchOptions = MajEnv.UserSettings.Touch;
             var renderingOptions = MajEnv.SystemSettings.Rendering;
             var height = Screen.height;
@@ -194,7 +248,7 @@ namespace MajdataPlay.IO
             }
             fieldPosition = camera.ScreenToWorldPoint(position);
             var edge = SubScreenEdge;
-            return !(fieldPosition.x > edge.x && fieldPosition.x < edge.z && fieldPosition.y > edge.w && fieldPosition.y < edge.y);
+            return HasSideSpace || !(fieldPosition.x > edge.x && fieldPosition.x < edge.z && fieldPosition.y > edge.w && fieldPosition.y < edge.y);
         }
 
         /// <summary>Accumulates sensor and button states for one pointer and records its region flags.</summary>
@@ -232,7 +286,7 @@ namespace MajdataPlay.IO
             var isAnySensorTriggered = false;
             var isInSubScreenRect = (cubeRay.x > subScreenEdge.x && cubeRay.x < subScreenEdge.z) &&
                                     (cubeRay.y > subScreenEdge.w && cubeRay.y < subScreenEdge.y);
-            if (isInSubScreenRect)
+            if (isInSubScreenRect && !HasSideSpace)
             {
                 //P1 Select
                 // we directly set the output, not using isAnyExtraButtonTriggered..
@@ -240,7 +294,8 @@ namespace MajdataPlay.IO
                 newP |= 1UL << 9;
             }
             // In landscape the secondary screen is beside the ring, so touching it must not press the ring too.
-            var isBesideRing = isInSubScreenRect && subScreenEdge.x > 0f;
+            // During play a finger may slide or land a little outside of the ring on that side as well.
+            var isBesideRing = isInSubScreenRect && subScreenEdge.x > 0f && !(HasSideSpace && BeginLimit > PictureRadius);
             if(radToCenter > _lastTouchButtonRingEdge && !isBesideRing)
             {
                 const float SENSOR_GROUP_A_DEG = 14.5f;

@@ -67,6 +67,13 @@ namespace MajdataPlay.IO
             set => ScreenTouchMapper.SubScreenEdge = value;
         }
 
+        /// <summary>Whether the picture stands alone in a wide screen, so that the space beside it presses nothing.</summary>
+        public static bool HasSideSpace
+        {
+            get => ScreenTouchMapper.HasSideSpace;
+            set => ScreenTouchMapper.HasSideSpace = value;
+        }
+
         /// <summary>The part of the screen, in pixels, where a new touch does not count as input of the game.</summary>
         public static Rect GameplayExcludedArea { get; set; }
 

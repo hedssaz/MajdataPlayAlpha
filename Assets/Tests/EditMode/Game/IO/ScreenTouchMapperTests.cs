@@ -101,6 +101,143 @@ namespace MajdataPlay.Tests.Game.IO
         public void ClearRadiusFrame()
         {
             TouchRadiusFrame.Begin(TouchRadiusMode.Disable);
+            ScreenTouchMapper.HasSideSpace = false;
+            ScreenTouchMapper.BeginLimit = ScreenTouchMapper.PictureRadius;
+            ScreenTouchMapper.HasTopEdgeGestures = false;
+        }
+
+        /// <summary>Checks where a touch may begin beside the picture, and that a rejected one never presses anything.</summary>
+        /// <param name="hasSideSpace">Whether the picture stands alone in a wide screen.</param>
+        /// <param name="isPlaying">Whether a song is played.</param>
+        /// <param name="distance">How far from the centre the touch begins, in the direction of the second key.</param>
+        /// <param name="expected">Whether it counts.</param>
+        [TestCase(true, false, 5.45f, false)]
+        [TestCase(true, false, 8f, false)]
+        [TestCase(true, true, 5.45f, true)]
+        [TestCase(true, true, 6.5f, true)]
+        [TestCase(true, true, 6.6f, false)]
+        [TestCase(false, false, 8f, true)]
+        public void AddPointer_BesideThePicture(bool hasSideSpace, bool isPlaying, float distance, bool expected)
+        {
+            ScreenTouchMapper.HasSideSpace = hasSideSpace;
+            ScreenTouchMapper.BeginLimit = isPlaying ? ScreenTouchMapper.GameplayBeginLimit : ScreenTouchMapper.PictureRadius;
+            var state = new PointerInputState();
+
+            AddFrame(state, ScreenPoint(distance * Mathf.Cos(Mathf.PI / 8), distance * Mathf.Sin(Mathf.PI / 8)));
+            Assert.That(IsAnythingOn(state), Is.EqualTo(expected), "begin");
+
+            AddFrame(state, ScreenPoint(-1.5f, 2f));
+            Assert.That(state.IsSensorCurrentlyOn(WrittenSensor), Is.EqualTo(expected), "moved onto the picture");
+
+            // Its number can be used by a new touch.
+            state.BeginFrame();
+            state.EndFrame();
+            AddFrame(state, ScreenPoint(-1.5f, 2f));
+            Assert.That(state.IsSensorCurrentlyOn(WrittenSensor), Is.True, "next touch");
+        }
+
+        /// <summary>Checks that a touch that began on the picture still presses the key of its direction beside it.</summary>
+        [Test]
+        public void AddPointer_SlidingOut_KeepsTheRing()
+        {
+            ScreenTouchMapper.HasSideSpace = true;
+            var state = new PointerInputState();
+
+            AddFrame(state, ScreenPoint(-1.5f, 2f));
+            AddFrame(state, ScreenPoint(8f, 3.3f));
+
+            Assert.That(state.IsButtonCurrentlyOn(1), Is.True);
+        }
+
+        /// <summary>Checks that the column beside the picture is never the select button, and belongs to the ring during play only.</summary>
+        /// <param name="isPlaying">Whether a song is played.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AddPointer_SlidingOntoTheColumn(bool isPlaying)
+        {
+            ScreenTouchMapper.HasSideSpace = true;
+            ScreenTouchMapper.BeginLimit = isPlaying ? ScreenTouchMapper.GameplayBeginLimit : ScreenTouchMapper.PictureRadius;
+            ScreenTouchMapper.SubScreenEdge = new Vector4(5.54f, 5.4f, 10.14f, -5.4f);
+            var state = new PointerInputState();
+
+            AddFrame(state, ScreenPoint(-1.5f, 2f));
+            AddFrame(state, ScreenPoint(8f, 3.3f));
+
+            Assert.That(state.IsButtonCurrentlyOn(1), Is.EqualTo(isPlaying));
+            Assert.That(state.IsButtonCurrentlyOn((int)ButtonZone.P1), Is.False);
+        }
+
+        /// <summary>Checks that a touch at the top edge waits for a short time, and presses nothing when it moves down.</summary>
+        [Test]
+        public void AddPointer_AtTheTopEdge_WaitsForASystemGesture()
+        {
+            var target = ScreenPoint(-1.5f, 2f);
+            Assume.That(target.y, Is.GreaterThan(Screen.height), "the test position has to be at the top of the test window");
+            ScreenTouchMapper.HasSideSpace = true;
+            ScreenTouchMapper.HasTopEdgeGestures = true;
+            var second = InputClock.Frequency;
+            var state = new PointerInputState();
+
+            // A resting finger is late by the waiting time only.
+            Assert.That(IsOn(1, target, 0), Is.False);
+            Assert.That(IsOn(1, target, second / 20), Is.False);
+            Assert.That(IsOn(1, target, second / 8), Is.True);
+            Assert.That(state.SensorClickedCount[WrittenSensor], Is.EqualTo(1));
+            // A tap counts when the finger leaves.
+            Assert.That(IsOn(2, target, second), Is.False);
+            Assert.That(IsOn(2, target, second + (second / 20), ended: true), Is.True);
+            // A swipe never counts.
+            Assert.That(IsOn(3, target, 2 * second), Is.False);
+            Assert.That(IsOn(3, ScreenPoint(-1.5f, 1.6f), (2 * second) + (second / 20)), Is.False);
+            Assert.That(IsOn(3, target, 3 * second), Is.False);
+            Assert.That(IsOn(3, target, (3 * second) + 1, ended: true), Is.False);
+            // During play nothing waits.
+            ScreenTouchMapper.BeginLimit = ScreenTouchMapper.GameplayBeginLimit;
+            Assert.That(IsOn(4, target, 4 * second), Is.True);
+
+            bool IsOn(int id, Vector3 position, long ticks, bool ended = false)
+            {
+                state.BeginFrame();
+                state.AddPointer(id, position, 0f, ended, _camera, 0, ticks);
+                state.EndFrame();
+                return state.IsSensorCurrentlyOn(WrittenSensor);
+            }
+        }
+
+        /// <summary>Checks that a touch the system takes over is gone at once and reported when it pressed something.</summary>
+        [Test]
+        public void CancelPointer_DropsTheTouch()
+        {
+            var state = new PointerInputState();
+            AddFrame(state, ScreenPoint(-1.5f, 2f));
+            Assert.That(state.HasCanceledPress, Is.False);
+
+            state.BeginFrame();
+            state.CancelPointer(1);
+            state.EndFrame();
+
+            Assert.That(IsAnythingOn(state), Is.False);
+            Assert.That(state.HasCanceledPress, Is.True);
+
+            ScreenTouchMapper.HasSideSpace = true;
+            AddFrame(state, ScreenPoint(8f, 0f));
+            state.BeginFrame();
+            state.CancelPointer(1);
+            state.EndFrame();
+            Assert.That(state.HasCanceledPress, Is.False, "it pressed nothing");
+        }
+
+        /// <summary>Publishes a frame with one touch.</summary>
+        private void AddFrame(PointerInputState state, Vector3 position)
+        {
+            state.BeginFrame();
+            state.AddPointer(1, position, 0f, false, _camera);
+            state.EndFrame();
+        }
+
+        private static bool IsAnythingOn(PointerInputState state)
+        {
+            return Enumerable.Range(0, 12).Any(state.IsButtonCurrentlyOn) || Enumerable.Range(0, 34).Any(state.IsSensorCurrentlyOn);
         }
 
         /// <summary>Checks that simultaneous contacts keep separate positions and final targets.</summary>

@@ -21,7 +21,25 @@ namespace MajdataPlay.IO
         readonly Dictionary<int, ulong> _positions = new(32);
         readonly HashSet<int> _seenPointers = new();
         readonly List<int> _removedPointers = new(32);
-        /// <summary>The pointers that began in <see cref="InputManager.GameplayExcludedArea"/>.</summary>
+        /// <summary>The areas of a pointer without its flags.</summary>
+        const ulong AreaMask = (1UL << 46) - 1;
+
+        /// <summary>How long a touch at the top edge waits for a system gesture. A normal tap is shorter.</summary>
+        const float TopEdgeWaitSec = 0.12f;
+
+        /// <summary>The movement in inches that makes such a touch a system gesture.</summary>
+        const float TopEdgeSwipeInches = 0.06f;
+
+        /// <summary>The movement in pixels when the resolution of the screen is unknown.</summary>
+        const float TopEdgeSwipeFallback = 12f;
+
+        /// <summary>The pointers that began at the top edge, with the height and time, until they press something.</summary>
+        readonly Dictionary<int, (float Height, long Ticks)> _waitingPointers = new();
+
+        /// <summary>
+        /// The pointers that began in <see cref="InputManager.GameplayExcludedArea"/> or beside the picture, or that
+        /// belong to a gesture of the system.
+        /// </summary>
         readonly HashSet<int> _ignoredPointers = new();
         readonly List<PointerContact> _contacts = new();
 
@@ -30,6 +48,9 @@ namespace MajdataPlay.IO
 
         /// <summary>Gets the pointers of the current frame, except the ignored ones.</summary>
         public IReadOnlyList<PointerContact> Contacts => _contacts;
+
+        /// <summary>Gets whether a pointer that pressed something was canceled in this frame.</summary>
+        public bool HasCanceledPress { get; private set; }
 
         /// <summary>Gets the current frame's individual clicks for an outer button, ordered by timestamp.</summary>
         /// <param name="index">The physical button index from zero through seven.</param>
@@ -84,19 +105,56 @@ namespace MajdataPlay.IO
             }
             _seenPointers.Clear();
             _contacts.Clear();
+            HasCanceledPress = false;
+        }
+
+        /// <summary>Forgets a pointer that the system took over. It does not contribute its last position.</summary>
+        public void CancelPointer(int id)
+        {
+            // EndFrame removes it because it is not seen in this frame.
+            HasCanceledPress |= _positions.TryGetValue(id, out var areas) && (areas & AreaMask) != 0;
         }
 
         public void AddPointer(int id, Vector3 position, float radius, bool ended, Camera camera)
         {
-            AddPointer(id, position, radius, ended, camera, 0);
+            AddPointer(id, position, radius, ended, camera, 0, InputClock.Now);
         }
 
         public void AddPointer(int id, Vector3 position, float radius, bool ended, Camera camera, long pressTicks)
         {
+            AddPointer(id, position, radius, ended, camera, pressTicks, InputClock.Now);
+        }
+
+        internal void AddPointer(int id, Vector3 position, float radius, bool ended, Camera camera, long pressTicks, long nowTicks)
+        {
             _seenPointers.Add(id);
-            if (!_positions.ContainsKey(id) && InputManager.GameplayExcludedArea.Contains(position))
+            if (_waitingPointers.TryGetValue(id, out var start))
             {
-                _ignoredPointers.Add(id);
+                if (start.Height - position.y > TopEdgeSwipeDistance)
+                {
+                    _waitingPointers.Remove(id);
+                    _ignoredPointers.Add(id);
+                }
+                else if (!ended && InputClock.SecondsBetween(start.Ticks, nowTicks) < TopEdgeWaitSec)
+                {
+                    return;
+                }
+                else
+                {
+                    _waitingPointers.Remove(id);
+                }
+            }
+            else if (!_positions.ContainsKey(id))
+            {
+                if (InputManager.GameplayExcludedArea.Contains(position) || ScreenTouchMapper.IsBesidePicture(camera, position))
+                {
+                    _ignoredPointers.Add(id);
+                }
+                else if (!ended && ScreenTouchMapper.IsAtTopEdge(position))
+                {
+                    _waitingPointers[id] = (position.y, nowTicks);
+                    return;
+                }
             }
             if (_ignoredPointers.Contains(id))
             {
@@ -127,6 +185,8 @@ namespace MajdataPlay.IO
             else
                 _positions[id] = current;
         }
+
+        static float TopEdgeSwipeDistance => Screen.dpi > 0f ? TopEdgeSwipeInches * Screen.dpi : TopEdgeSwipeFallback;
 
         /// <summary>Adds a click to every area that a pointer entered.</summary>
         /// <returns>These areas, in the layout of the states.</returns>
@@ -217,6 +277,13 @@ namespace MajdataPlay.IO
             {
                 _positions.Remove(id);
                 _ignoredPointers.Remove(id);
+            }
+            if (_waitingPointers.Count > 0)
+            {
+                _removedPointers.Clear();
+                foreach (var id in _waitingPointers.Keys)
+                    if (!_seenPointers.Contains(id)) _removedPointers.Add(id);
+                foreach (var id in _removedPointers) _waitingPointers.Remove(id);
             }
 
             _buttons.Publish(_buttonStates, _buttonPressTicks);

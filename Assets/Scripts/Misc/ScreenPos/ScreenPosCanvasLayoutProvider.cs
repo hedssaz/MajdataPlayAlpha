@@ -1,5 +1,6 @@
 #nullable enable
 using MajdataPlay.Diagnostics;
+using MajdataPlay.IO;
 using MajdataPlay.Scenes.Game;
 using MajdataPlay.Settings;
 using UnityEngine;
@@ -106,6 +107,7 @@ namespace MajdataPlay
             Layout = layout;
             HasLayout = true;
             Version++;
+            InputManager.HasSideSpace = layout.Arrangement is ScreenArrangement.Circle or ScreenArrangement.CircleAndColumn;
             if (layout.Arrangement == ScreenArrangement.Cabinet)
             {
                 renderingOptions.MainScreenCachedScreenCenterY = layout.ScreenCenterY;

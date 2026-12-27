@@ -341,7 +341,7 @@ namespace MajdataPlay.Scenes.List
 
             HandleTouches(ref context);
             var command = _buttonGestures.Update(ref context, _actions, MajTimeline.DeltaTime,
-                _coverListManager.SelectedSong is not null, _isOnlineEnabled);
+                _coverListManager.SelectedSong is not null, _isOnlineEnabled, InputManager.HasSideSpace);
             ApplyButtonCommand(command);
         }
 

@@ -41,8 +41,9 @@ namespace MajdataPlay.Tests.Game.Scenes.ListScene
         /// <param name="first">Primary held control.</param>
         /// <param name="second">Secondary held control.</param>
         /// <param name="online">Whether the player can log out.</param>
+        /// <param name="refreshWithSearch">Whether holding the search button refreshes.</param>
         /// <returns>The selected business command.</returns>
-        private ListButtonCommand Step(float elapsed, ButtonZone? first = null, ButtonZone? second = null, bool online = true)
+        private ListButtonCommand Step(float elapsed, ButtonZone? first = null, ButtonZone? second = null, bool online = true, bool refreshWithSearch = false)
         {
             var previous = 0UL;
             var current = 0UL;
@@ -56,7 +57,7 @@ namespace MajdataPlay.Tests.Game.Scenes.ListScene
             }
             var frame = _publisher.Publish(++_frame, 1, _buttons, _sensors, previous, current);
             var context = new UiInputContext(frame);
-            return _gestures.Update(ref context, _actions, elapsed, true, online);
+            return _gestures.Update(ref context, _actions, elapsed, true, online, refreshWithSearch);
         }
 
         /// <summary>Checks the strict release threshold and that a completed start wins over a direction.</summary>
@@ -100,6 +101,24 @@ namespace MajdataPlay.Tests.Game.Scenes.ListScene
         {
             Assert.That(Step(2.5f, ButtonZone.P1), Is.EqualTo(ListButtonCommand.None));
             Assert.That(Step(0.5f, ButtonZone.P1), Is.EqualTo(ListButtonCommand.Refresh));
+        }
+
+        /// <summary>Checks that the search button also refreshes where the secondary screen presses nothing.</summary>
+        [Test]
+        public void SearchButton_SearchesOnReleaseAndRefreshesWhenHeld()
+        {
+            Assert.That(Step(0.1f, ButtonZone.A2, refreshWithSearch: true), Is.EqualTo(ListButtonCommand.None));
+            var command = ListButtonCommand.None;
+            for (var i = 0; i < 6 && command == ListButtonCommand.None; i++)
+            {
+                command = Step(0.1f, refreshWithSearch: true);
+            }
+            Assert.That(command, Is.EqualTo(ListButtonCommand.Search));
+
+            Reset();
+            Assert.That(Step(1f, ButtonZone.A2, refreshWithSearch: true), Is.EqualTo(ListButtonCommand.None));
+            Assert.That(Step(1.5f, ButtonZone.A2, refreshWithSearch: true), Is.EqualTo(ListButtonCommand.None));
+            Assert.That(Step(0.5f, ButtonZone.A2, refreshWithSearch: true), Is.EqualTo(ListButtonCommand.Refresh));
         }
 
         /// <summary>Checks initial suppression, immediate movement and continuous directional repeat.</summary>
