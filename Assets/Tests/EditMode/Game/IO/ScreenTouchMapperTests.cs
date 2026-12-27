@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using MajdataPlay.IO;
 using MajdataPlay.Settings;
@@ -359,6 +360,14 @@ namespace MajdataPlay.Tests.Game.IO
                 var sensors = Map(screen, camera).Sensors;
 
                 Assert.That(sensors[WrittenSensor], Is.EqualTo(expected), $"{x}, {y}");
+
+                const long pressTicks = 123456789L;
+                var state = new PointerInputState();
+                state.BeginFrame();
+                state.AddPointer(1, screen, 0f, false, camera, pressTicks);
+                state.EndFrame();
+                Assert.That(state.GetSensorClicks(WrittenSensor).Select(click => click.Ticks),
+                    Is.EqualTo(expected ? new[] { pressTicks } : Array.Empty<long>()), $"press time at {x}, {y}");
             }
             camera.targetTexture = null;
         }
