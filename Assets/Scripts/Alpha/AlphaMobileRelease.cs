@@ -88,9 +88,13 @@ namespace MajdataPlay.Editor
             if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.iOS, BuildTarget.iOS))
                 throw new BuildFailedException("Install iOS Build Support for this Unity editor first.");
             var output = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".codex-build", "iOS"));
+            var newIdentifier = "net.majdata.majdataplayalpha";
             var args = Environment.GetCommandLineArgs();
             for (var i = 0; i < args.Length - 1; i++)
+            {
                 if (args[i] == "-alphaIOSOutput") output = Path.GetFullPath(args[i + 1]);
+                if (args[i] == "-alphaIOSIdentifier") newIdentifier = args[i + 1];
+            }
             var target = NamedBuildTarget.iOS;
             var identifier = PlayerSettings.GetApplicationIdentifier(target);
             var backend = PlayerSettings.GetScriptingBackend(target);
@@ -98,16 +102,21 @@ namespace MajdataPlay.Editor
             var buildNumber = PlayerSettings.iOS.buildNumber;
             var sdk = PlayerSettings.iOS.sdkVersion;
             var signing = PlayerSettings.iOS.appleEnableAutomaticSigning;
+            var landscapeLeft = PlayerSettings.allowedAutorotateToLandscapeLeft;
+            var landscapeRight = PlayerSettings.allowedAutorotateToLandscapeRight;
             try
             {
                 // Apple's bundle version must be numeric. The in-game version
                 // remains alpha.0.6.2 through AlphaVersion.Name.
                 PlayerSettings.bundleVersion = "0.6.2";
                 PlayerSettings.iOS.buildNumber = "62";
-                PlayerSettings.SetApplicationIdentifier(target, "net.majdata.majdataplayalpha");
+                PlayerSettings.SetApplicationIdentifier(target, newIdentifier);
                 PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
                 PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
                 PlayerSettings.iOS.appleEnableAutomaticSigning = false;
+                // Only iOS fits the displays to a landscape screen by default.
+                PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+                PlayerSettings.allowedAutorotateToLandscapeRight = true;
                 Directory.CreateDirectory(output);
                 var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
@@ -128,6 +137,8 @@ namespace MajdataPlay.Editor
                 PlayerSettings.iOS.buildNumber = buildNumber;
                 PlayerSettings.iOS.sdkVersion = sdk;
                 PlayerSettings.iOS.appleEnableAutomaticSigning = signing;
+                PlayerSettings.allowedAutorotateToLandscapeLeft = landscapeLeft;
+                PlayerSettings.allowedAutorotateToLandscapeRight = landscapeRight;
             }
         }
         [Serializable] sealed class Status
