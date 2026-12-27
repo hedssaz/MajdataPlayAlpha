@@ -96,8 +96,14 @@ namespace MajdataPlay.Scenes.Game
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void OnLateUpdate()
         {
-            if (!Active || _animRemainingTime < 0)
+            if (!Active)
             {
+                return;
+            }
+            if (_animRemainingTime < 0)
+            {
+                // A long frame can use up the time before the animation has faded out.
+                SetActive(false);
                 return;
             }
             if (_expectedTrigger != long.MaxValue)
