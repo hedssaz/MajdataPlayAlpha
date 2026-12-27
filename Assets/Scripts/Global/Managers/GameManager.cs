@@ -100,6 +100,7 @@ namespace MajdataPlay
             base.Awake();
             Majdata<GameManager>.SetAsSingleton(this);
             GameRuntime.Init();
+            PlayerLoopLog.Init();
         }
         private void Start()
         {

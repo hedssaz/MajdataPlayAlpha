@@ -601,15 +601,21 @@ namespace MajdataPlay.Scenes.Game
                     _sceneSwitcher.SetLoadingText(string.Empty);
                 }
 
+                _loading.Begin("cover");
                 _chartInfoDisplayer.SetCover(await _songDetail.GetCoverAsync(false));
+                _loading.Begin("audio track");
                 await LoadAudioTrack();
                 token.ThrowIfCancellationRequested();
+                _loading.Begin("background");
                 await InitBackground();
                 token.ThrowIfCancellationRequested();
+                _loading.Begin("chart");
                 await ParseChart();
                 token.ThrowIfCancellationRequested();
+                _loading.Begin("notes");
                 await LoadNotes();
                 token.ThrowIfCancellationRequested();
+                _loading.Begin("lead-in music");
                 await PrepareToPlay();
             }
             catch (EmptyChartException)
@@ -667,6 +673,10 @@ namespace MajdataPlay.Scenes.Game
                 MajDebug.LogError(e);
                 throw;
             }
+            finally
+            {
+                _loading.Begin(null);
+            }
         }
         private void LedRingLoadingUpdate(float percent, float lastPercent)
         {
@@ -714,6 +724,7 @@ namespace MajdataPlay.Scenes.Game
                 {
                     _alphaTimelineAudioPath = System.IO.Path.Combine(Application.temporaryCachePath, "AlphaMedia", Guid.NewGuid().ToString("N") + ".wav");
                     var originalLength = audioSample.Length.TotalSeconds;
+                    _loading.Begin("edited audio track", LoadingWatch.LONG_LIMIT_SEC);
                     await System.Threading.Tasks.Task.Run(() => _alphaMediaTimeline.RenderAudio(editedSong.TrackPath, originalLength, _alphaTimelineAudioPath, _cts.Token));
                     audioSample = await Majdata<AudioManager>.Instance.LoadMusicAsync(_alphaTimelineAudioPath, false, true);
                     await UniTask.SwitchToMainThread();
@@ -942,6 +953,7 @@ namespace MajdataPlay.Scenes.Game
             while (!loaderTask.Status.IsCompleted())
             {
                 var percent = (float)_noteLoader.Progress.Clamp(0, 1);
+                _loading.Report(percent);
                 MajInstances.SceneSwitcher.SetLoadingText($"{"MAJTEXT_LOADING_CHART".i18n()}...\n{_noteLoader.Progress * 100:F2}%");
                 LedRingLoadingUpdate(percent, lastPercent);
                 lastPercent = percent;
@@ -1019,6 +1031,7 @@ namespace MajdataPlay.Scenes.Game
                 ? AudioManager.TryCreatePreRollMusic(_audioSample!, extraTime + PRE_ROLL_MARGIN_SEC)
                 : null;
             _hasPreRollMusic = preRollSample is not null;
+            _loading.Begin("answer track");
             if (_hasPreRollMusic)
             {
                 _audioSample = preRollSample;
@@ -1034,6 +1047,7 @@ namespace MajdataPlay.Scenes.Game
                 token.ThrowIfCancellationRequested();
                 await UniTask.Yield();
             }
+            _loading.Begin("background tasks", LoadingWatch.LONG_LIMIT_SEC);
             var allBackgroundTasks = ListManager.WaitForBackgroundTaskSuspendAsync();
             await UniTask.SwitchToMainThread();
             var isAwaited = !allBackgroundTasks.IsCompleted;
@@ -1053,6 +1067,7 @@ namespace MajdataPlay.Scenes.Game
             token.ThrowIfCancellationRequested();
             await UniTask.Yield(PlayerLoopTiming.LastPostLateUpdate);
 
+            _loading.Begin("recorder", LoadingWatch.LONG_LIMIT_SEC);
             var wait4Recorder = Recording.Recorder.StartRecordAsync($"{_songDetail.Title}_{_songDetail.Designers[(int)_gameInfo.CurrentLevel]}");
             while (!wait4Recorder.IsCompleted)
             {
@@ -1086,12 +1101,14 @@ namespace MajdataPlay.Scenes.Game
             }
             await UniTask.SwitchToMainThread();
             _sceneSwitcher.SetLoadingText("Loading...");
+            _loading.Begin("start");
             MajInstances.GameManager.DisableGC();
 
             await UniTask.Delay(1000, cancellationToken: token);
             if (_isManualStartGame)
             {
                 _sceneSwitcher.SetLoadingText($"{"MAJTEXT_GAME_PRESS_4TH_BUTTON_TO_CONTINUE".i18n()}...");
+                _loading.Begin("4th button", float.PositiveInfinity);
                 _waitingForManualStart = true;
                 try
                 {
@@ -1107,6 +1124,7 @@ namespace MajdataPlay.Scenes.Game
                 _sceneSwitcher.SetLoadingText("Loading...");
                 await UniTask.Yield(token);
             }
+            _loading.Begin("fade");
             _sceneSwitcher.SetLoadingText(string.Empty);
 
 #if UNITY_ANDROID || UNITY_EDITOR
@@ -1129,6 +1147,7 @@ namespace MajdataPlay.Scenes.Game
             _thisFrameSec = _hasPreRollMusic ? -_preRollSeconds : -extraTime;
             _thisFixedUpdateSec = _thisFrameSec;
 
+            _loading.Begin(null);
             State = GamePlayStatus.Running;
             IsStart = true;
             var startSec = _audioTrackStartAt * PlaybackSpeed;
@@ -1312,6 +1331,7 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>Finishes note updates before Game receives the current UI publication.</summary>
         internal void OnUpdate()
         {
+            WatchLoading();
             _pauseUI?.OnUpdate();
             if (IsPaused)
             {

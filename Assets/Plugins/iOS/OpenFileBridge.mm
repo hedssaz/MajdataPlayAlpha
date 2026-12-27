@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import "UnityAppController.h"
 #import "UnityInterface.h"
+#import "PlayerLoopGuard.h"
 #if __has_include("UI/UnityScene.h")
 #import "UI/UnityScene.h"
 #define MAJ_HAS_UNITY_SCENE 1
@@ -96,7 +97,7 @@ extern "C" bool MajIsCopyingOpenedFiles()
 }
 
 // Exports without scenes receive files here.
-@interface OpenFileBridge : UnityAppController
+@interface OpenFileBridge : PlayerLoopGuard
 @end
 
 @implementation OpenFileBridge
