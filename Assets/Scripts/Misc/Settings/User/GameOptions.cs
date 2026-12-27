@@ -30,6 +30,13 @@ namespace MajdataPlay.Settings
 
         public bool FastPractice { get; set; } = SettingDefaults.Game.FastPractice;
 
+        /// <summary>Gets or sets whether a pause button is shown while playing.</summary>
+        public bool PauseButton { get; set; } = SettingDefaults.Game.PauseButton;
+
+        /// <summary>Gets or sets how the pause button is used.</summary>
+        [ShowInSettingUIWhen(nameof(PauseButton), true)]
+        public PauseTriggerOption PauseTrigger { get; set; } = SettingDefaults.Game.PauseTrigger;
+
         public GameplaySubScreenClickBehaviorOption GameplaySubScreenClickBehavior { get; set; } = SettingDefaults.Game.GameplaySubScreenClickBehavior;
 
         public MirrorOption Mirror { get; set; } = SettingDefaults.Game.Mirror;
