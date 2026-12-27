@@ -1,10 +1,51 @@
-﻿using MajdataPlay.Settings.OptionEnumerators;
+﻿using MajdataPlay.Scenes.Game.Judging;
+using MajdataPlay.Settings.OptionEnumerators;
 using MajdataPlay.Settings.Runtime;
+using Newtonsoft.Json;
 #nullable enable
 namespace MajdataPlay.Settings
 {
     public class JudgeOptions
     {
+        public JudgeProfileOption JudgeProfile { get; set; } = SettingDefaults.Judge.JudgeProfile;
+
+        /// <summary>The profile whose values the custom items have. Setting it copies them.</summary>
+        [JsonIgnore]
+        [OptionEnumerator(typeof(JudgeValuesEnumerator))]
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public JudgeProfileOption JudgeValues
+        {
+            get => JudgeProfiles.FindValues(this);
+            set => JudgeProfiles.CopyValues(value, this);
+        }
+
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public bool SlideWindow { get; set; } = SettingDefaults.Judge.SlideWindow;
+
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public bool SlideDistance { get; set; } = SettingDefaults.Judge.SlideDistance;
+
+        [Step("1")]
+        [Range("0", "4")]
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public int SlideAreasAhead { get; set; } = SettingDefaults.Judge.SlideAreasAhead;
+
+        [Step("0.1")]
+        [Range("0", "4")]
+        [DisableValues("0.1", "0.2", "0.3", "0.4", "0.5")]
+        [TranslateValues("0")]
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public float TouchCircles { get; set; } = SettingDefaults.Judge.TouchCircles;
+
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public bool KeysByDirection { get; set; } = SettingDefaults.Judge.KeysByDirection;
+
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public bool SlideIntoKeys { get; set; } = SettingDefaults.Judge.SlideIntoKeys;
+
+        [ShowInSettingUIWhen(nameof(JudgeProfile), JudgeProfileOption.Custom)]
+        public bool HoldReleases { get; set; } = SettingDefaults.Judge.HoldReleases;
+
         [OptionEnumerator(typeof(GameOffsetEnumerator))]
         public float AudioOffset { get; set; } = SettingDefaults.Judge.AudioOffset;
 

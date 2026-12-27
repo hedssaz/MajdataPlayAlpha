@@ -5,6 +5,24 @@ namespace MajdataPlay.Settings
     {
         public static class Judge
         {
+            /// <summary>New installations on phones and tablets start with <see cref="JudgeProfileOption.Mobile"/>.</summary>
+            public const JudgeProfileOption JudgeProfile = JudgeProfileOption.Arcade;
+
+            // The custom profile starts with the values of the mobile one, see JudgeProfiles.
+            public const bool SlideWindow = true;
+
+            public const bool SlideDistance = true;
+
+            public const int SlideAreasAhead = 1;
+
+            public const float TouchCircles = 1f;
+
+            public const bool KeysByDirection = true;
+
+            public const bool SlideIntoKeys = true;
+
+            public const bool HoldReleases = true;
+
             public const float AudioOffset = 0f;
 
             public const float JudgeOffset = 0f;
