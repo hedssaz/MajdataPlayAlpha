@@ -392,9 +392,7 @@ namespace MajdataPlay.Scenes.Result
             var names = Enum.GetValues(typeof(PlayAssists)).Cast<PlayAssists>()
                             .Where(x => x != PlayAssists.None && (assists & x) != 0)
                             .Select(x => $"MAJTEXT_ASSIST_{x}".i18n());
-            var label = Instantiate(accHistory, accHistory.transform.parent);
-            label.name = "Assists";
-            label.text = $"{string.Join(" · ", names)} ({"MAJTEXT_ASSIST_NOT_UPLOADED".i18n()})";
+            accHistory.text = $"{string.Join(" · ", names)} ({"MAJTEXT_ASSIST_NOT_UPLOADED".i18n()})   {accHistory.text}";
         }
         private void PlayResultAnimation(double targetAchievement, bool isClassic)
         {

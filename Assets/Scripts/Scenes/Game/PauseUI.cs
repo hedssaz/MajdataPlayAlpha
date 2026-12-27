@@ -425,6 +425,8 @@ namespace MajdataPlay.Scenes.Game
                 var bar = CreateImage(_button, null, new Color(1, 1, 1, 0.85f));
                 Place(bar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, 0), new Vector2(11, 38));
             }
+            // The dark circle is not visible on a black screen.
+            Fill(CreateImage(_button, _ring, new Color(1, 1, 1, 0.35f)).rectTransform);
             _progress = CreateImage(_button, _ring, ACCENT_COLOR);
             _progress.type = Image.Type.Filled;
             _progress.fillMethod = Image.FillMethod.Radial360;
