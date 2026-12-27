@@ -62,11 +62,6 @@ namespace MajdataPlay
         private const float LandscapeEdgeScale = 0.998f;
 
         /// <summary>
-        /// The distance of a column from the camera relative to its canvas, which brings it in front of the opaque black frame.
-        /// </summary>
-        private const float ColumnDistance = 0.1f;
-
-        /// <summary>
         /// The version used before any layout has been applied.
         /// </summary>
         private const int NotAppliedVersion = -1;
@@ -173,7 +168,7 @@ namespace MajdataPlay
             if (_column is not null)
             {
                 // Unity scales the canvas later, so the depth is only right from the next frame on.
-                SetDepth((ColumnDistance - 1f) * _canvas!.planeDistance);
+                SetDepth(GetColumnDistance(_canvas!.planeDistance, provider.FrameDistance) - _canvas.planeDistance);
             }
         }
 
@@ -256,6 +251,17 @@ namespace MajdataPlay
             {
                 SetDepth(0f);
             }
+        }
+
+        /// <summary>
+        /// Gets the distance from the camera at which a column is in front of the opaque black frame.
+        /// </summary>
+        /// <param name="canvasDistance">The distance of the canvas of the column.</param>
+        /// <param name="frameDistance">The distance of the black frame.</param>
+        /// <returns>A distance below that of the frame. Columns of different canvases keep their order.</returns>
+        internal static float GetColumnDistance(float canvasDistance, float frameDistance)
+        {
+            return frameDistance * (0.1f + (0.8f * canvasDistance / (canvasDistance + 100f)));
         }
 
         /// <summary>

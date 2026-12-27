@@ -38,6 +38,16 @@ namespace MajdataPlay
         public ScreenPosCanvasLayout Layout { get; private set; }
 
         /// <summary>
+        /// Gets the distance of <c>GlobalCanvas</c>, which has the black frame around the displays, from the camera.
+        /// </summary>
+        public float FrameDistance => _canvas.planeDistance;
+
+        /// <summary>
+        /// The canvas of <c>GlobalCanvas</c>.
+        /// </summary>
+        private Canvas _canvas = null!;
+
+        /// <summary>
         /// The reference resolution of <c>GlobalCanvas</c> before any display scale is applied.
         /// </summary>
         private Vector2 _baseReferenceResolution;
@@ -61,6 +71,7 @@ namespace MajdataPlay
         {
             Majdata<ScreenPosCanvasLayoutProvider>.SetAsSingleton(this);
             // Read before any applier changes the scaler; appliers only write in LateUpdate.
+            _canvas = GetComponent<Canvas>();
             var canvasScaler = GetComponent<CanvasScaler>();
             _baseReferenceResolution = canvasScaler != null ? canvasScaler.referenceResolution : s_defaultReferenceResolution;
         }

@@ -201,6 +201,23 @@ namespace MajdataPlay.Tests.Game.Misc.ScreenPos
             Assert.That(layout.SubDisplayPosition.x - 540f, Is.GreaterThan(layout.CanvasSize.x / 2f));
         }
 
+        /// <summary>Checks that every column is between the camera and the black frame and that the canvases keep their order.</summary>
+        /// <param name="frameDistance">The distance of the frame.</param>
+        [TestCase(5f)]
+        [TestCase(90f)]
+        public void GetColumnDistance_IsInFrontOfFrame(float frameDistance)
+        {
+            const float nearClipPlane = 0.3f;
+            var last = nearClipPlane;
+            foreach (var canvasDistance in new[] { frameDistance, 100f, 125f, 500f })
+            {
+                var distance = ScreenPosCanvasLayoutApplier.GetColumnDistance(canvasDistance, frameDistance);
+
+                Assert.That(distance, Is.GreaterThan(last).And.LessThan(frameDistance));
+                last = distance;
+            }
+        }
+
         /// <summary>Checks that the column starts outside of the screen, where the circle is still centered, and moves in steadily.</summary>
         [Test]
         public void Calculate_ColumnPosition_MovesBothDisplays()
