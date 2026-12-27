@@ -16,6 +16,11 @@ namespace MajdataPlay.Scenes.Setting
         internal bool IsOffsetOption { get; }
         internal string DescriptionKey { get; }
         internal string LocalizedName { get; private set; }
+
+        /// <summary>The description of the current value if there is one, otherwise that of the option.</summary>
+        internal string LocalizedDescription =>
+            _lastValue is Enum && Localization.TryFindLocalizedText($"{DescriptionKey}_{_lastValue}", out var text) ? text : DescriptionKey.i18n();
+
         internal string LocalizedValueText => _enumerator.LocalizedValueText;
 
         private readonly object _menuInstance;
@@ -100,6 +105,16 @@ namespace MajdataPlay.Scenes.Setting
             if (HasDescription)
             {
                 warmup.AddText(descriptionFont, DescriptionKey.i18n());
+                if (PropertyInfo.PropertyType.IsEnum)
+                {
+                    foreach (var value in Enum.GetNames(PropertyInfo.PropertyType))
+                    {
+                        if (Localization.TryFindLocalizedText($"{DescriptionKey}_{value}", out var text))
+                        {
+                            warmup.AddText(descriptionFont, text);
+                        }
+                    }
+                }
             }
         }
 

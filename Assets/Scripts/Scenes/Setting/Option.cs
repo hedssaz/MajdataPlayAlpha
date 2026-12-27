@@ -175,7 +175,7 @@ namespace MajdataPlay.Scenes.Setting
                 return;
             }
 
-            var description = _data.DescriptionKey.i18n();
+            var description = _data.LocalizedDescription;
             if (_data.IsOffsetOption)
             {
                 description += $"\n{$"MAJTEXT_SETTING_OFFSETUNIT_{_descriptionOffsetUnit}".i18n()}";
@@ -200,6 +200,10 @@ namespace MajdataPlay.Scenes.Setting
             {
                 _valueTextDisplayer.text = value;
                 _displayedValue = value;
+                if (_isSelected && _data.PropertyInfo.PropertyType.IsEnum)
+                {
+                    SetDescriptionText();
+                }
             }
         }
 

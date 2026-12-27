@@ -216,6 +216,28 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.SettingScene
             Assert.That(Description.text, Is.EqualTo("Line1,Line2"));
         }
 
+        /// <summary>Checks that a value can have a description of its own.</summary>
+        [Test]
+        public void ValueChange_ShowsTheDescriptionOfTheValue()
+        {
+            Localization.Current = new Language
+            {
+                Translations = new Dictionary<string, string>
+                {
+                    { "FIXTURE_MODE_DESC", "Mode" },
+                    { "FIXTURE_MODE_DESC_Second", "About second" },
+                }
+            };
+            Bind(nameof(SettingFixture.Mode));
+            _option.SetSelected(true);
+            Assert.That(Description.text, Is.EqualTo("Mode"));
+
+            _settings.Mode = FixtureMode.Second;
+            _option.RefreshEnumerator();
+
+            Assert.That(Description.text, Is.EqualTo("About second"));
+        }
+
         /// <summary>Checks that a disabled option ignores language changes and catches up when enabled.</summary>
         [Test]
         public void DisableAndEnable_ResubscribeAndRefresh()
