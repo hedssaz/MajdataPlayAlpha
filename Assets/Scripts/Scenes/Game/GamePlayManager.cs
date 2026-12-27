@@ -8,6 +8,7 @@ using MajdataPlay.Net;
 using MajdataPlay.Numerics;
 using MajdataPlay.Recording;
 using MajdataPlay.Recording.Android;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes;
 using MajdataPlay.Scenes.Game.Notes.Controllers;
 using MajdataPlay.Scenes.List;
@@ -295,6 +296,7 @@ namespace MajdataPlay.Scenes.Game
             //print(MajInstances.GameManager.SelectedIndex);
             _screenRotationAngle = _systemSettings.Rendering.GameplayScreenRotationAngle;
             _songDetail = _gameInfo.Current;
+            _judgeAssist = JudgeRules.GetAssist(MajEnv.UserSettings.Judge);
             HistoryScore = ScoreManager.GetScore(_songDetail, _listConfig.SelectedDiff);
             if (HistoryScore is not null)
             {

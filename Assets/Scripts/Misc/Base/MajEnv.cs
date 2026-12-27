@@ -561,6 +561,13 @@ namespace MajdataPlay
             }
 
             UserSettings = ReadSettings<UserSetting>(userDocument, serializer, userFile, UserSettingsFileName);
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+            if (userFile is null)
+            {
+                // Only new installations. Players who already have scores keep the judgement that made them.
+                UserSettings.Judge.JudgeProfile = JudgeProfileOption.Mobile;
+            }
+#endif
             // Before system-settings.json exists, its settings can only come from an older settings.json.
             SystemSettings = systemFile is not null
                 ? ReadSettings<SystemSetting>(systemDocument, serializer, systemFile, SystemSettingsFileName)

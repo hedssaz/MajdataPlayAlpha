@@ -19,7 +19,9 @@ namespace MajdataPlay.Tests.Game.Misc.Settings
         /// <summary>The options that intentionally have no default, as <c>Class.Option</c>.</summary>
         private static readonly HashSet<string> s_optionsWithoutDefault = new()
         {
-            $"{nameof(ChartSetting)}.{nameof(ChartSetting.Hash)}"
+            $"{nameof(ChartSetting)}.{nameof(ChartSetting.Hash)}",
+            // Not stored, it copies values into other options.
+            $"{nameof(JudgeOptions)}.{nameof(JudgeOptions.JudgeValues)}"
         };
 
         /// <summary>Gets the nested classes of <see cref="SettingDefaults"/>.</summary>

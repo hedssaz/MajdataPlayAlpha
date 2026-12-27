@@ -42,9 +42,9 @@ namespace MajdataPlay.Scenes.List
             {
                 var isClassic = MajInstances.GameManager.UserSettings.Judge.Mode == JudgeModeOption.Classic;
                 _archieveRate.text = isClassic ? $"{score.Acc.Classic:F2}%" : $"{score.Acc.DX:F4}%";
-                if (score.Assists != PlayAssists.None)
+                if ((score.Assists & PlayAssists.Paused) != 0)
                 {
-                    // Not made with the judgement of the arcade.
+                    // The best score of the judge profile comes from a paused play.
                     _archieveRate.text += "*";
                 }
                 _archieveRate.enabled = true;

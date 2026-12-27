@@ -12,6 +12,7 @@ using MajdataPlay.Net;
 using MajdataPlay.Net.Models;
 using MajdataPlay.Scenes.Game;
 using MajdataPlay.Scenes.Game.Notes;
+using MajdataPlay.Settings;
 using MajdataPlay.Tests;
 using MajdataPlay.Tests.Game.Misc.Support;
 using MajSimai;
@@ -246,6 +247,43 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 Assert.That(paused.PlayCount, Is.EqualTo(2));
                 Assert.That(paused.Acc.DX, Is.EqualTo(100.9));
                 Assert.That(paused.Assists, Is.EqualTo(PlayAssists.Paused));
+            });
+        }
+
+        /// <summary>Checks that every judge profile has its own scores and shows only those.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SaveScore_KeepsJudgeProfilesApart()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                await ScoreManager.InitAsync();
+                var song = new FakeSongDetail("profiles");
+                var judge = MajEnv.UserSettings.Judge;
+                var previous = judge.JudgeProfile;
+                try
+                {
+                    await ScoreManager.SaveScore(CreateResult(song, 1000, 90, ComboState.None, 5), ChartLevel.Master);
+                    await ScoreManager.SaveScore(CreateResult(song, 1900, 99, ComboState.None, 5, PlayAssists.MobileJudge), ChartLevel.Master);
+                    await ScoreManager.SaveScore(CreateResult(song, 1950, 100, ComboState.None, 5, PlayAssists.CustomJudge | PlayAssists.Paused), ChartLevel.Master);
+
+                    judge.JudgeProfile = JudgeProfileOption.Arcade;
+                    Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Acc.DX, Is.EqualTo(90));
+                    judge.JudgeProfile = JudgeProfileOption.Mobile;
+                    Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Acc.DX, Is.EqualTo(99));
+                    judge.JudgeProfile = JudgeProfileOption.Custom;
+                    judge.JudgeValues = JudgeProfileOption.Arcade;
+                    Assert.That(ScoreManager.GetScore(song, ChartLevel.Master).Acc.DX, Is.EqualTo(90), "custom rules like the arcade");
+                    judge.HoldReleases = true;
+                    var custom = ScoreManager.GetScore(song, ChartLevel.Master);
+                    Assert.That(custom.Acc.DX, Is.EqualTo(100));
+                    Assert.That(custom.Assists, Is.EqualTo(PlayAssists.CustomJudge | PlayAssists.Paused));
+                }
+                finally
+                {
+                    judge.JudgeValues = JudgeProfileOption.Mobile;
+                    judge.JudgeProfile = previous;
+                }
             });
         }
 

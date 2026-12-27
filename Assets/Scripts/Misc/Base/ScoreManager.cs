@@ -6,6 +6,7 @@ using MajdataPlay.Json;
 using MajdataPlay.Net;
 using MajdataPlay.Net.Models;
 using MajdataPlay.Scenes.Game;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes;
 using Newtonsoft.Json;
 using SQLite;
@@ -35,8 +36,12 @@ namespace MajdataPlay
         private static readonly Dictionary<string, MajNetAccountSongScore[]> s_legacyOnlineScores = new(StringComparer.Ordinal);
         /// <summary>The legacy JSON score file consumed before chart identities can be migrated.</summary>
         private const string LegacyDatabaseFileName = "MajDatabase.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db.db";
-        /// <summary>Follows the level hash in the identity of a score made with <see cref="PlayAssists"/>.</summary>
+        /// <summary>Follows the level hash in the identity of the score of a paused play.</summary>
         internal const string AssistedKeySuffix = "#assisted";
+        /// <summary>Follows the level hash in the identity of a score made with the mobile judge profile.</summary>
+        internal const string MobileKeySuffix = "#mobile";
+        /// <summary>Follows the level hash in the identity of a score made with custom judge rules.</summary>
+        internal const string CustomKeySuffix = "#custom";
         /// <summary>Reads legacy judge records without appending to their default collections.</summary>
         private static readonly JsonSerializerSettings s_jsonReadSettings = new()
         {
@@ -111,8 +116,9 @@ namespace MajdataPlay
 
         /// <summary>Gets the score for the content of one difficulty, using the endpoint's signed-in overlay when present.</summary>
         /// <remarks>
-        /// Plays with <see cref="PlayAssists"/> are stored apart, so they never hide a normal score. Their score is returned
-        /// when there is no other; <see cref="MaiScore.Assists"/> tells which it is.
+        /// Plays with <see cref="PlayAssists"/> are stored apart, so they never hide a normal score. The score belongs to the
+        /// selected judge profile. That of a paused play is returned when there is no other; <see cref="MaiScore.Assists"/>
+        /// tells which it is.
         /// </remarks>
         /// <param name="song">The chart supplying the level identity and optional endpoint.</param>
         /// <param name="level">The requested difficulty.</param>
@@ -133,19 +139,28 @@ namespace MajdataPlay
             lock (s_lock)
             {
                 var buckets = s_buckets;
-                if (song is OnlineSongDetail online && s_onlineBuckets is not null &&
+                var profile = MajEnv.UserSettings is { } settings ? JudgeRules.GetAssist(settings.Judge) : PlayAssists.None;
+                if (profile == PlayAssists.None && song is OnlineSongDetail online && s_onlineBuckets is not null &&
                     s_onlineBuckets.TryGetValue(OnlineChartCache.GetEndpointKey(online.ServerInfo), out var onlineScores))
                 {
                     buckets = onlineScores;
                 }
-                var score = GetOrCreate(buckets, hash);
-                if (s_buckets.TryGetValue(hash + AssistedKeySuffix, out var assistedScore) && assistedScore.PlayCount > 0 &&
+                var score = GetOrCreate(buckets, GetRecordKey(hash, profile));
+                if (s_buckets.TryGetValue(GetRecordKey(hash, profile | PlayAssists.Paused), out var assistedScore) && assistedScore.PlayCount > 0 &&
                     score.PlayCount == 0)
                 {
                     return assistedScore;
                 }
                 return score;
             }
+        }
+
+        /// <summary>Gets the identity of a record.</summary>
+        private static string GetRecordKey(string hash, PlayAssists assists)
+        {
+            var key = (assists & PlayAssists.MobileJudge) != 0 ? hash + MobileKeySuffix
+                : (assists & PlayAssists.CustomJudge) != 0 ? hash + CustomKeySuffix : hash;
+            return (assists & PlayAssists.Paused) != 0 ? key + AssistedKeySuffix : key;
         }
 
         /// <summary>Gets the scores of all seven difficulties using their individual level hashes.</summary>
@@ -185,7 +200,7 @@ namespace MajdataPlay
                 MaiScore record;
                 lock (s_lock)
                 {
-                    record = GetOrCreate(s_buckets, result.Assists == PlayAssists.None ? hash : hash + AssistedKeySuffix);
+                    record = GetOrCreate(s_buckets, GetRecordKey(hash, result.Assists));
                     ApplyResult(record, result);
                     record.Assists |= result.Assists;
                     if (result.Assists == PlayAssists.None && song is OnlineSongDetail online && s_onlineBuckets is not null &&

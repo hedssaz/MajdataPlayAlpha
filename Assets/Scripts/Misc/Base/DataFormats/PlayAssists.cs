@@ -11,6 +11,10 @@ namespace MajdataPlay
     {
         None = 0,
         /// <summary>The play was paused.</summary>
-        Paused = 1
+        Paused = 1,
+        /// <summary>The mobile judge profile.</summary>
+        MobileJudge = 2,
+        /// <summary>Judge rules set by the player.</summary>
+        CustomJudge = 4
     }
 }

@@ -23,10 +23,12 @@ namespace MajdataPlay.Scenes.Game
         public bool IsPaused { get; private set; }
 
         /// <summary>Gets what made this play easier than on the arcade cabinet.</summary>
-        public PlayAssists Assists => _wasPaused ? PlayAssists.Paused : PlayAssists.None;
+        public PlayAssists Assists => _judgeAssist | (_wasPaused ? PlayAssists.Paused : PlayAssists.None);
 
         PauseUI? _pauseUI;
         bool _wasPaused;
+        /// <summary>The judge profile of the song.</summary>
+        PlayAssists _judgeAssist;
         /// <summary>Whether the play was given up in the pause menu.</summary>
         bool _isLeavingPause;
         /// <summary>The state to return to.</summary>

@@ -62,6 +62,14 @@ namespace MajdataPlay.Scenes.Game.Judging
             options.JudgeProfile == JudgeProfileOption.Custom && From(options).IsArcade
                 ? JudgeProfileOption.Arcade
                 : options.JudgeProfile;
+
+        /// <summary>Gets the mark of the scores that the settings lead to.</summary>
+        public static PlayAssists GetAssist(JudgeOptions options) => ProfileOf(options) switch
+        {
+            JudgeProfileOption.Mobile => PlayAssists.MobileJudge,
+            JudgeProfileOption.Custom => PlayAssists.CustomJudge,
+            _ => PlayAssists.None
+        };
     }
 
     /// <summary>
