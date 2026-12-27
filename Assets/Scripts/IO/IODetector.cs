@@ -3,6 +3,7 @@ using MajdataPlay.Settings;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.IO.Ports;
 using System.Linq;
 using System.Text;
@@ -158,7 +159,7 @@ namespace MajdataPlay.IO
 #if UNITY_STANDALONE_WIN
                                 PortName = "COM" + (touchPanelSettings.SerialPortOptions.Port ?? (playerIndex == 1 ? 3 : 4)),
 #else
-                                PortName = touchPanelSettings.SerialPortOptions.Port ?? WinSerialPortToLinuxPortName((playerIndex == 1 ? 3 : 4)),
+                                PortName = touchPanelSettings.SerialPortOptions.Port ?? GetYuanTouchPanelPort(hidDevices, playerIndex),
 #endif
                                 BaudRate = touchPanelSettings.SerialPortOptions.BaudRate ?? 9600,
                             };
@@ -303,7 +304,7 @@ namespace MajdataPlay.IO
 #if UNITY_STANDALONE_WIN
                                 PortName = "COM" + touchPanelDefaultSerialPort,
 #else
-                                PortName = WinSerialPortToLinuxPortName(touchPanelDefaultSerialPort),
+                                PortName = GetYuanTouchPanelPort(hidDevices, playerIndex),
 #endif
                                 BaudRate = 9600,
                             };
@@ -456,6 +457,31 @@ namespace MajdataPlay.IO
                 // A missing usage report doesn't identify a keyboard-mode Yuan.
                 return false;
             }
+        }
+#endif
+
+#if UNITY_STANDALONE && !UNITY_STANDALONE_WIN
+        static string GetYuanTouchPanelPort(IEnumerable<HidSharp.HidDevice> hidDevices, int playerIndex)
+        {
+#if UNITY_STANDALONE_OSX
+            // macOS names the port after the USB serial number, which the button ring of the same device also reports.
+            var vid = playerIndex == 1 ? YUAN_HID_1P_VID : YUAN_HID_2P_VID;
+            var pid = playerIndex == 1 ? YUAN_HID_1P_PID : YUAN_HID_2P_PID;
+            foreach (var device in hidDevices.Where(x => x.VendorID == vid && x.ProductID == pid))
+            {
+                string serialNumber;
+                try { serialNumber = device.GetSerialNumber(); }
+                catch (IOException) { continue; }
+                if (serialNumber.Length == 0)
+                    continue;
+                var port = DeviceList.Local.GetSerialDevices()
+                    .Select(x => x.GetFileSystemName())
+                    .FirstOrDefault(x => x.StartsWith("/dev/cu.usbmodem" + serialNumber, StringComparison.Ordinal));
+                if (port is not null)
+                    return port;
+            }
+#endif
+            return WinSerialPortToLinuxPortName(playerIndex == 1 ? 3 : 4);
         }
 #endif
 
