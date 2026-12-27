@@ -1,6 +1,8 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Threading;
 
 namespace MajdataPlay.FFmpeg.Internal
@@ -54,6 +56,8 @@ namespace MajdataPlay.FFmpeg.Internal
     {
         /// <summary>The wall-clock lag, in seconds, after which the worker skips to a later keyframe instead of decoding the gap.</summary>
         private const double CatchUpLagSeconds = 0.1;
+        /// <summary>The time in seconds that a reopened hardware decoder has to last before another failure is taken for a lost session again.</summary>
+        private const double ReopenIntervalSeconds = 5;
         /// <summary>Protects the playback timeline, queued frames, control revisions, and worker status across threads.</summary>
         private readonly object _gate = new object();
         /// <summary>Queues owned frames awaiting main-thread presentation.</summary>
@@ -86,6 +90,12 @@ namespace MajdataPlay.FFmpeg.Internal
         private VideoInfo? _info;
         /// <summary>Stores the worker failure, or null when no failure has been reported.</summary>
         private Exception? _error;
+        /// <summary>Tells whether the application is in the background, where the system takes the hardware decoder away.</summary>
+        private bool _suspended;
+        /// <summary>Stores when the hardware decoder was last reopened, or null when another failure may reopen it at any time.</summary>
+        private Stopwatch? _sinceReopen;
+        /// <summary>Counts hardware decoders that were lost and opened again.</summary>
+        private int _reopenedDecoders;
         /// <summary>Starts a background decoder with a bounded frame queue and private frame pool.</summary>
         /// <param name="path">The media input path or FFmpeg-supported URL.</param>
         /// <param name="options">The resource limits and hardware configuration to use.</param>
@@ -189,6 +199,31 @@ namespace MajdataPlay.FFmpeg.Internal
                 {
                     return _catchUpSeeks;
                 }
+            }
+        }
+
+        /// <summary>Gets how often a lost hardware decoder was opened again.</summary>
+        public int ReopenedDecoders
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _reopenedDecoders;
+                }
+            }
+        }
+
+        /// <summary>Stops decoding while the application is in the background, and continues it afterwards.</summary>
+        /// <param name="suspended">Whether the application is in the background.</param>
+        public void SetSuspended(bool suspended)
+        {
+            lock (_gate)
+            {
+                _suspended = suspended;
+                // The decoder can be lost each time that the application was in the background.
+                _sinceReopen = null;
+                Monitor.PulseAll(_gate);
             }
         }
 
@@ -310,10 +345,9 @@ namespace MajdataPlay.FFmpeg.Internal
             FFmpegLog.LogDebug("[Session] Decode worker started; queue capacity=" + _capacity + ".");
             try
             {
-                using (var decoder = new FFmpegVideoDecoder(_options, _framePool))
+                var decoder = OpenDecoder();
+                try
                 {
-                    decoder.FrameDeadlineProvider = ReadFrameDeadline;
-                    decoder.Open(_path, _cancel.Token);
                     lock (_gate)
                     {
                         _info = new VideoInfo(decoder);
@@ -323,14 +357,22 @@ namespace MajdataPlay.FFmpeg.Internal
                         + ", decoder=" + decoder.DecoderName + ", device=" + decoder.DecoderDevice
                         + ", threads=" + decoder.DecoderThreadCount + " (" + decoder.DecoderThreadingMode + ").");
                     long decodedRevision = 0;
+                    // The position after the last delivered frame, or null before the first one.
+                    double? nextPosition = null;
                     while (true)
                     {
                         long revision;
                         double seek;
                         lock (_gate)
                         {
-                            while (!_disposed && decodedRevision == _revision && (_eof || _frames.Count >= _capacity))
+                            while (!_disposed && (_suspended || (decodedRevision == _revision && (_eof || _frames.Count >= _capacity))))
                             {
+                                if (_suspended)
+                                {
+                                    Monitor.Wait(_gate);
+                                    continue;
+                                }
+
                                 if (!_eof && _playbackClock.Running && _frames.Peek().PresentationTime <= _playbackClock.Position)
                                 {
                                     // Keep the queued frame available until a newer due candidate
@@ -351,17 +393,35 @@ namespace MajdataPlay.FFmpeg.Internal
                             seek = _seek;
                         }
 
-                        if (revision != decodedRevision)
-                        {
-                            decoder.Seek(seek);
-                            decodedRevision = revision;
-                        }
-
                         DecodedVideoFrame? frame;
-                        using (var profile = FFmpegProfilerScope.Create("FFmpeg.Session.DecodeAndQueue"))
+                        try
                         {
+                            if (revision != decodedRevision)
+                            {
+                                nextPosition = seek;
+                                decoder.Seek(seek);
+                                decodedRevision = revision;
+                            }
+
+                            using var profile = FFmpegProfilerScope.Create("FFmpeg.Session.DecodeAndQueue");
                             frame = decoder.ReadFrame();
                         }
+                        catch (InvalidOperationException error) when (nextPosition.HasValue && CanReopen(decoder))
+                        {
+                            var position = ReopenPosition(nextPosition.Value);
+                            FFmpegLog.LogWarning("[Session] Hardware decoder lost; opening it again at " + position.ToString("F3", CultureInfo.InvariantCulture) + " s. " + error.Message);
+                            decoder.Dispose();
+                            decoder = OpenDecoder();
+                            decoder.Seek(position);
+                            decodedRevision = revision;
+                            continue;
+                        }
+
+                        if (frame != null)
+                        {
+                            nextPosition = frame.PresentationTime + frame.Duration;
+                        }
+
                         try
                         {
                             lock (_gate)
@@ -410,6 +470,10 @@ namespace MajdataPlay.FFmpeg.Internal
                         }
                     }
                 }
+                finally
+                {
+                    decoder.Dispose();
+                }
             }
             catch (Exception error)
             {
@@ -447,6 +511,58 @@ namespace MajdataPlay.FFmpeg.Internal
 
                 FFmpegLog.LogDebug("[Session] Decode worker exited.");
                 UnityEngine.Profiling.Profiler.EndThreadProfiling();
+            }
+        }
+
+        /// <summary>Opens the input for the decoding worker.</summary>
+        /// <returns>The open decoder.</returns>
+        private FFmpegVideoDecoder OpenDecoder()
+        {
+            var decoder = new FFmpegVideoDecoder(_options, _framePool) { FrameDeadlineProvider = ReadFrameDeadline };
+            try
+            {
+                decoder.Open(_path, _cancel.Token);
+                return decoder;
+            }
+            catch
+            {
+                decoder.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Tells whether a failure can be a lost VideoToolbox session, and remembers that the decoder is opened again.</summary>
+        /// <param name="decoder">The decoder that failed.</param>
+        /// <returns>False when the decoder is of another kind, cannot seek, or failed again soon after it was opened.</returns>
+        /// <remarks>iOS invalidates the session of an application in the background. Everything else of the hardware path keeps working.</remarks>
+        private bool CanReopen(FFmpegVideoDecoder decoder)
+        {
+            if (decoder.ActiveHardwareDeviceType != global::FFmpeg.AutoGen.AVHWDeviceType.AV_HWDEVICE_TYPE_VIDEOTOOLBOX || !decoder.CanSeek)
+            {
+                return false;
+            }
+
+            lock (_gate)
+            {
+                if (_disposed || _sinceReopen?.Elapsed.TotalSeconds < ReopenIntervalSeconds)
+                {
+                    return false;
+                }
+
+                _sinceReopen = Stopwatch.StartNew();
+                _reopenedDecoders++;
+                return true;
+            }
+        }
+
+        /// <summary>Gets where a reopened decoder continues.</summary>
+        /// <param name="nextPosition">The position after the last delivered frame, or of the pending seek, in seconds.</param>
+        /// <returns>The position in seconds.</returns>
+        private double ReopenPosition(double nextPosition)
+        {
+            lock (_gate)
+            {
+                return _playbackClock.Running ? Math.Max(nextPosition, _playbackClock.Position) : nextPosition;
             }
         }
 

@@ -133,7 +133,7 @@ namespace MajdataPlay.FFmpeg
         /// <summary>Track the presentation counter, last reported millisecond position, and control revision used to reject stale callbacks.</summary>
         private long _frameNumber, _lastReportedTime = -1, _controlRevision;
         /// <summary>Stores the monotonic Stopwatch timestamp of the last frame presented during playback.</summary>
-        private long _lastPlaybackPresentTimestamp;
+        private PresentationPacer _presentationPacer;
         /// <summary>Identifies the Unity thread allowed to control this player.</summary>
         private int _mainThread;
         /// <summary>Occurs when the first frame is presented; the argument is this player.</summary>
@@ -195,6 +195,10 @@ namespace MajdataPlay.FFmpeg
         public bool IsBuffering => State == VideoPlaybackState.Preparing || State == VideoPlaybackState.Seeking || _waitingForFrame;
         /// <summary>Gets the number of decoded frames queued for presentation.</summary>
         public int BufferedFrames => _session?.BufferedFrames ?? 0;
+        /// <summary>Gets the number of frames shown since the media was opened.</summary>
+        public long PresentedFrames => _frameNumber;
+        /// <summary>Gets how often the system took the hardware decoder away and it was opened again.</summary>
+        public int ReopenedDecoders => _session?.ReopenedDecoders ?? 0;
         /// <summary>Gets the output texture width in pixels, or the source width before a texture is available; zero if unknown.</summary>
         public uint Width => (uint)(_texture != null ? _texture.width : _info?.Width ?? 0);
         /// <summary>Gets the output texture height in pixels, or the source height before a texture is available; zero if unknown.</summary>
@@ -332,6 +336,15 @@ namespace MajdataPlay.FFmpeg
             if (PlayOnAwake && !string.IsNullOrWhiteSpace(_source) && _session == null)
             {
                 Play();
+            }
+        }
+
+        private void OnApplicationPause(bool isPaused)
+        {
+            // Nothing shows the first frame while the application is in the background, so preparation is not held up.
+            if (_prepared || !isPaused)
+            {
+                _session?.SetSuspended(isPaused);
             }
         }
 
@@ -847,7 +860,7 @@ namespace MajdataPlay.FFmpeg
                     }
                 }
 
-                _lastPlaybackPresentTimestamp = Stopwatch.GetTimestamp();
+                _presentationPacer.Present(PresentationTime, 1 / NominalFrameRate);
 
                 if (_waitingForFrame)
                 {
@@ -899,10 +912,20 @@ namespace MajdataPlay.FFmpeg
         /// </remarks>
         private bool IsPresentationThrottled()
         {
-            var frameRate = _info?.FrameRate ?? 0;
-            var nominalFrameRate = double.IsNaN(frameRate) || frameRate <= 0 ? 60 : Math.Max(24, Math.Min(120, frameRate));
-            var elapsed = (Stopwatch.GetTimestamp() - _lastPlaybackPresentTimestamp) / (double)Stopwatch.Frequency;
-            return elapsed < 1 / nominalFrameRate;
+            return !_presentationPacer.CanPresent(PresentationTime);
+        }
+
+        /// <summary>Gets the wall-clock time in seconds for the pacing of presentations.</summary>
+        private static double PresentationTime => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+        /// <summary>Gets the rate that playback at normal speed needs, in frames per second.</summary>
+        private double NominalFrameRate
+        {
+            get
+            {
+                var frameRate = _info?.FrameRate ?? 0;
+                return double.IsNaN(frameRate) || frameRate <= 0 ? 60 : Math.Max(24, Math.Min(120, frameRate));
+            }
         }
 
         /// <summary>Uploads or shares a frame and publishes its texture while guarding against reentrant controls.</summary>
@@ -976,7 +999,8 @@ namespace MajdataPlay.FFmpeg
             }
 
             _lastFrameEnd = frame.PresentationTime + Math.Max(0.001, frame.Duration);
-            FrameReady?.Invoke(this, ++_frameNumber);
+            _frameNumber++;
+            FrameReady?.Invoke(this, _frameNumber);
             return IsPresentationCurrent(session, revision);
         }
 

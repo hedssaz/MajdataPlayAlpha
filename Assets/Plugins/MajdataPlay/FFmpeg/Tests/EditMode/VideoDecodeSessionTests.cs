@@ -1,8 +1,11 @@
 using System;
 using System.Collections;
 using System.Diagnostics;
+using FFmpeg.AutoGen;
 using MajdataPlay.FFmpeg.Internal;
+using MajdataPlay.FFmpeg;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 #nullable enable
@@ -257,6 +260,90 @@ namespace MajdataPlay.Tests.Plugins.FFmpeg
             var paused = session.PlaybackPosition;
             Assert.That(session.PlaybackPosition, Is.EqualTo(paused));
             Assert.Throws<ArgumentOutOfRangeException>(() => session.SetPlayback(rate: 100));
+        }
+
+        /// <summary>Checks that a lost VideoToolbox session is opened again without a gap, and that a decoder that fails again at once is given up.</summary>
+        /// <param name="failures">How many frames fail one after the other.</param>
+        /// <param name="suspends">Whether the application is in the background after the first failure.</param>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest, UnityPlatform(RuntimePlatform.OSXEditor)]
+        public IEnumerator LostHardwareSession_IsOpenedAgain([Values(1, 2)] int failures, [Values] bool suspends)
+        {
+            var clip = FFmpegTestMedia.CreateVideo(_directory, "hardware" + failures + suspends + ".mp4", 60, 30, VideoEncodingFormat.H264, 320, 240);
+            var decoded = 0;
+            var failed = 0;
+            VideoDecodeSession session = null!;
+            var options = new DecoderOptions
+            {
+                HardwareDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_VIDEOTOOLBOX,
+                RequireHardwareDecoding = true,
+                KeepNativeFrames = true,
+                WaitForHardwareFrame = (_, _, _) =>
+                {
+                    if (++decoded > 20 && failed < failures)
+                    {
+                        failed++;
+                        if (suspends)
+                        {
+                            session.SetSuspended(true);
+                        }
+                        FFmpegVideoDecoder.Check(ffmpeg.AVERROR_EXTERNAL, "Send video packet");
+                    }
+                }
+            };
+            _session = session = new VideoDecodeSession(clip, options, 3);
+            var next = 0;
+            var watch = Stopwatch.StartNew();
+            while (!session.EndOfStream && session.Error == null && watch.Elapsed < Timeout)
+            {
+                using (var frame = session.TakeFrame())
+                {
+                    if (frame != null)
+                    {
+                        Assert.That(frame.PresentationTime, Is.EqualTo(next++ / 30d).Within(0.001));
+                    }
+                }
+                if (suspends)
+                {
+                    session.SetSuspended(false);
+                }
+                yield return null;
+            }
+
+            if (failures == 1 || suspends)
+            {
+                Assert.That(session.Error, Is.Null);
+                Assert.That(next, Is.EqualTo(60));
+                Assert.That(session.ReopenedDecoders, Is.EqualTo(failures));
+            }
+            else
+            {
+                Assert.That(session.Error, Is.InstanceOf<InvalidOperationException>());
+                Assert.That(session.ReopenedDecoders, Is.EqualTo(1));
+            }
+        }
+
+        /// <summary>Checks that nothing is decoded while the application is in the background.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator Suspended_StopsDecoding()
+        {
+            var session = Start(3);
+            session.SetSuspended(true);
+            for (var i = 0; i < 20; i++)
+            {
+                session.TakeFrame()?.Dispose();
+                yield return null;
+            }
+            Assert.That(session.BufferedFrames, Is.EqualTo(0));
+
+            session.SetSuspended(false);
+            var watch = Stopwatch.StartNew();
+            while (session.BufferedFrames < 3 && watch.Elapsed < Timeout)
+            {
+                yield return null;
+            }
+            Assert.That(session.BufferedFrames, Is.EqualTo(3));
         }
 
         /// <summary>Checks that a missing input is reported as the session error.</summary>
