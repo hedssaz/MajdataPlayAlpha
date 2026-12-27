@@ -52,12 +52,30 @@ namespace MajdataPlay.Tests.Game.Misc.Settings
         private static readonly string[] s_screenOptionNames =
         {
             nameof(RenderingOptions.DisplayRuntimeInfo),
+            nameof(RenderingOptions.FitDisplaysToScreen),
+#if !UNITY_STANDALONE
+            nameof(RenderingOptions.ScreenOrientation),
+#endif
             nameof(RenderingOptions.MainScreenTransform),
             nameof(RenderingOptions.MainScreenScale),
             nameof(RenderingOptions.MainScreenOffset),
             nameof(RenderingOptions.SubDisplayOffset),
             nameof(RenderingOptions.SubDisplayScale),
+            nameof(RenderingOptions.LandscapeSubDisplay),
+            nameof(RenderingOptions.LandscapeMainScreenScale),
+            nameof(RenderingOptions.LandscapeMainScreenOffset),
             nameof(RenderingOptions.GameplayScreenRotationAngle)
+        };
+
+        /// <summary>The screen options that are only shown while the displays are fitted to the screen.</summary>
+        private static readonly string[] s_fittedOptionNames =
+        {
+#if !UNITY_STANDALONE
+            nameof(RenderingOptions.ScreenOrientation),
+#endif
+            nameof(RenderingOptions.LandscapeSubDisplay),
+            nameof(RenderingOptions.LandscapeMainScreenScale),
+            nameof(RenderingOptions.LandscapeMainScreenOffset)
         };
 
         /// <summary>
@@ -506,7 +524,7 @@ namespace MajdataPlay.Tests.Game.Misc.Settings
         [Test]
         public void Visibility_PresetShowsCommonOptions()
         {
-            var options = new RenderingOptions { RenderQuality = RenderingQualityOption.Refined };
+            var options = new RenderingOptions { RenderQuality = RenderingQualityOption.Refined, FitDisplaysToScreen = true };
             var expected = PresetOptionNames();
             expected.Insert(expected.IndexOf(nameof(RenderingOptions.CompatibilityMode)), nameof(RenderingOptions.UIBackdropStyle));
 
@@ -517,7 +535,7 @@ namespace MajdataPlay.Tests.Game.Misc.Settings
         [Test]
         public void Visibility_CustomShowsEveryOption()
         {
-            var options = new RenderingOptions();
+            var options = new RenderingOptions { FitDisplaysToScreen = true };
             options.EnterCustomMode();
             var expected = UiOptionNames();
             expected.Remove(nameof(RenderingOptions.UIBackdropStyle));
@@ -529,14 +547,26 @@ namespace MajdataPlay.Tests.Game.Misc.Settings
         [Test]
         public void Visibility_CompatibilityShowsFramePacingAndSwitch()
         {
-            var preset = new RenderingOptions { CompatibilityMode = true };
-            var custom = new RenderingOptions { CompatibilityMode = true };
+            var preset = new RenderingOptions { CompatibilityMode = true, FitDisplaysToScreen = true };
+            var custom = new RenderingOptions { CompatibilityMode = true, FitDisplaysToScreen = true };
             custom.EnterCustomMode();
             var expected = PresetOptionNames();
             expected.Remove(nameof(RenderingOptions.RenderQuality));
 
             Assert.That(VisibleOptionNames(preset), Is.EqualTo(expected));
             Assert.That(VisibleOptionNames(custom), Is.EqualTo(expected));
+        }
+
+        /// <summary>Checks that the options for fitted displays appear only together with that setting.</summary>
+        [Test]
+        public void Visibility_FittedOptionsFollowTheirSetting()
+        {
+            var fitted = VisibleOptionNames(new RenderingOptions { FitDisplaysToScreen = true });
+            var cabinet = VisibleOptionNames(new RenderingOptions { FitDisplaysToScreen = false });
+
+            Assert.That(s_fittedOptionNames, Is.SubsetOf(fitted));
+            fitted.RemoveAll(name => Array.IndexOf(s_fittedOptionNames, name) >= 0);
+            Assert.That(cabinet, Is.EqualTo(fitted));
         }
 
         /// <summary>Checks that the visibility follows the options as they change, without rebuilding the metadata.</summary>
