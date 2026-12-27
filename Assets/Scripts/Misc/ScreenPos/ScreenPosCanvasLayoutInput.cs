@@ -30,7 +30,7 @@ namespace MajdataPlay
         public bool IsTransformEnabled { get; }
 
         /// <summary>
-        /// Gets the vertical offset of the main display, in setting units.
+        /// Gets the offset of the main display, in setting units: vertical when the displays are stacked, horizontal otherwise.
         /// </summary>
         public float MainScreenOffset { get; }
 
@@ -50,6 +50,16 @@ namespace MajdataPlay
         public float SubDisplayScale { get; }
 
         /// <summary>
+        /// Gets the arrangement of the main display and the sub display.
+        /// </summary>
+        public ScreenArrangement Arrangement { get; }
+
+        /// <summary>
+        /// Gets the part of the screen that is free of cutouts and system controls, in pixels. <see cref="ScreenArrangement.Cabinet"/> ignores it.
+        /// </summary>
+        public Rect SafeArea { get; }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="ScreenPosCanvasLayoutInput"/> struct.
         /// </summary>
         /// <param name="screenWidth">The screen width in pixels.</param>
@@ -60,6 +70,8 @@ namespace MajdataPlay
         /// <param name="mainScreenScale">The scale of the main display.</param>
         /// <param name="subDisplayOffset">The vertical offset of the sub display, in setting units.</param>
         /// <param name="subDisplayScale">The scale of the sub display.</param>
+        /// <param name="arrangement">The arrangement of the main display and the sub display.</param>
+        /// <param name="safeArea">The usable part of the screen in pixels; an empty rectangle means the whole screen.</param>
         public ScreenPosCanvasLayoutInput(int screenWidth,
                                           int screenHeight,
                                           Vector2 baseReferenceResolution,
@@ -67,7 +79,9 @@ namespace MajdataPlay
                                           float mainScreenOffset,
                                           float mainScreenScale,
                                           float subDisplayOffset,
-                                          float subDisplayScale)
+                                          float subDisplayScale,
+                                          ScreenArrangement arrangement = ScreenArrangement.Cabinet,
+                                          Rect safeArea = default)
         {
             ScreenWidth = screenWidth;
             ScreenHeight = screenHeight;
@@ -77,6 +91,8 @@ namespace MajdataPlay
             MainScreenScale = mainScreenScale;
             SubDisplayOffset = subDisplayOffset;
             SubDisplayScale = subDisplayScale;
+            Arrangement = arrangement;
+            SafeArea = safeArea.width > 0f && safeArea.height > 0f ? safeArea : new Rect(0f, 0f, screenWidth, screenHeight);
         }
 
         /// <summary>
@@ -94,7 +110,12 @@ namespace MajdataPlay
                    MainScreenOffset.Equals(other.MainScreenOffset) &&
                    MainScreenScale.Equals(other.MainScreenScale) &&
                    SubDisplayOffset.Equals(other.SubDisplayOffset) &&
-                   SubDisplayScale.Equals(other.SubDisplayScale);
+                   SubDisplayScale.Equals(other.SubDisplayScale) &&
+                   Arrangement == other.Arrangement &&
+                   SafeArea.xMin.Equals(other.SafeArea.xMin) &&
+                   SafeArea.yMin.Equals(other.SafeArea.yMin) &&
+                   SafeArea.width.Equals(other.SafeArea.width) &&
+                   SafeArea.height.Equals(other.SafeArea.height);
         }
 
         /// <summary>
@@ -123,6 +144,11 @@ namespace MajdataPlay
             hash.Add(MainScreenScale);
             hash.Add(SubDisplayOffset);
             hash.Add(SubDisplayScale);
+            hash.Add(Arrangement);
+            hash.Add(SafeArea.xMin);
+            hash.Add(SafeArea.yMin);
+            hash.Add(SafeArea.width);
+            hash.Add(SafeArea.height);
             return hash.ToHashCode();
         }
     }

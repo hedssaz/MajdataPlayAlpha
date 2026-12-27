@@ -14,6 +14,7 @@
     <Compile Include="UnityStubs.cs" />
     <Compile Include="CornerUpdaterValidation.cs" />
     <Compile Include="CornerUpdaterStubs.cs" />
+    <Compile Include="../../../../Assets/Scripts/Misc/ScreenPos/ScreenArrangement.cs" Link="Production/ScreenArrangement.cs" />
     <Compile Include="../../../../Assets/Scripts/Misc/ScreenPos/ScreenPosCanvasLayoutInput.cs" Link="Production/ScreenPosCanvasLayoutInput.cs" />
     <Compile Include="../../../../Assets/Scripts/Misc/ScreenPos/ScreenPosCanvasLayout.cs" Link="Production/ScreenPosCanvasLayout.cs" />
     <Compile Include="../../../../Assets/Scripts/Misc/ScreenPos/RectCornerPositionUpdater.cs" Link="Production/RectCornerPositionUpdater.cs" />

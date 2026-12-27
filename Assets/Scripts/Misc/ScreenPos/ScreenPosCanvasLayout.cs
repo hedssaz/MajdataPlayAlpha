@@ -53,6 +53,46 @@ namespace MajdataPlay
         const float SubDisplayOffsetStep = 100f;
 
         /// <summary>
+        /// The smallest gap between the main display and the sub display above it in <see cref="ScreenArrangement.Stacked"/>.
+        /// </summary>
+        const float StackedGap = 8f;
+
+        /// <summary>
+        /// The smallest ratio of screen width to height at which the displays are no longer stacked.
+        /// </summary>
+        const float LandscapeMinAspect = 1.2f;
+
+        /// <summary>
+        /// The canvas units the main display moves sideways per <c>LandscapeMainScreenOffset</c> unit.
+        /// </summary>
+        const float LandscapeMainOffsetStep = 540f;
+
+        /// <summary>
+        /// The gap between the main display and the column to its right.
+        /// </summary>
+        const float ColumnGap = 14f;
+
+        /// <summary>
+        /// The size of the sub display in <see cref="ScreenArrangement.CircleAndColumn"/>, in canvas units.
+        /// </summary>
+        internal static readonly Vector2 ColumnSize = new Vector2(460f, 1080f);
+
+        /// <summary>
+        /// The distance of the sub display from the right screen edge when it is not shown.
+        /// </summary>
+        const float SubDisplayOutsideDistance = 5000f;
+
+        /// <summary>
+        /// Gets the arrangement this layout was calculated for.
+        /// </summary>
+        public ScreenArrangement Arrangement { get; }
+
+        /// <summary>
+        /// Gets the center of the screen relative to the center of the main display, in canvas units.
+        /// </summary>
+        public Vector2 ScreenCenterFromMainDisplay => new Vector2(-MainDisplayPosition.x, (CanvasSize.y / 2f) - MainDisplayPosition.y);
+
+        /// <summary>
         /// Gets the reference resolution that the canvas scaler must use to apply the main display scale.
         /// </summary>
         public Vector2 ReferenceResolution { get; }
@@ -109,6 +149,7 @@ namespace MajdataPlay
         /// <param name="subCover">The area between the main display and the sub display.</param>
         /// <param name="subCoverBottom">The area below the main display.</param>
         /// <param name="subCoverTop">The area above the sub display.</param>
+        /// <param name="arrangement">The arrangement the layout was calculated for.</param>
         public ScreenPosCanvasLayout(Vector2 referenceResolution,
                                      Vector2 canvasSize,
                                      float screenCenterY,
@@ -117,7 +158,8 @@ namespace MajdataPlay
                                      float subDisplayScale,
                                      Rect subCover,
                                      Rect subCoverBottom,
-                                     Rect subCoverTop)
+                                     Rect subCoverTop,
+                                     ScreenArrangement arrangement = ScreenArrangement.Cabinet)
         {
             ReferenceResolution = referenceResolution;
             CanvasSize = canvasSize;
@@ -128,6 +170,23 @@ namespace MajdataPlay
             SubCover = subCover;
             SubCoverBottom = subCoverBottom;
             SubCoverTop = subCoverTop;
+            Arrangement = arrangement;
+        }
+
+        /// <summary>
+        /// Selects the arrangement that uses a screen best.
+        /// </summary>
+        /// <param name="screenWidth">The screen width in pixels.</param>
+        /// <param name="screenHeight">The screen height in pixels.</param>
+        /// <param name="showsColumn">Whether the sub display is shown when the screen is wide.</param>
+        /// <returns>The arrangement.</returns>
+        public static ScreenArrangement SelectArrangement(int screenWidth, int screenHeight, bool showsColumn)
+        {
+            if (screenWidth >= screenHeight * LandscapeMinAspect)
+            {
+                return showsColumn ? ScreenArrangement.CircleAndColumn : ScreenArrangement.Circle;
+            }
+            return screenHeight * 9 < screenWidth * 16 ? ScreenArrangement.Stacked : ScreenArrangement.Cabinet;
         }
 
         /// <summary>
@@ -136,12 +195,22 @@ namespace MajdataPlay
         /// <param name="input">The screen size, base reference resolution and display settings to use.</param>
         /// <returns>The calculated layout.</returns>
         /// <remarks>
-        /// The main display is scaled by shrinking the reference resolution and moved so that the scale is anchored at the screen center.
+        /// In the stacked arrangements the main display is scaled by shrinking the reference resolution and moved so that the scale is anchored at the screen center.
         /// A non-positive main display scale is treated as no scale.
         /// </remarks>
         public static ScreenPosCanvasLayout Calculate(in ScreenPosCanvasLayoutInput input)
         {
+            if (input.Arrangement is ScreenArrangement.Circle or ScreenArrangement.CircleAndColumn)
+            {
+                return CalculateLandscape(input);
+            }
+
+            var isStacked = input.Arrangement == ScreenArrangement.Stacked;
             var baseReferenceResolution = input.BaseReferenceResolution;
+            if (isStacked)
+            {
+                baseReferenceResolution.y = MainDisplayHeight + StackedGap + SubDisplayHeight;
+            }
             var baseScaleFactor = Mathf.Min(
                 input.ScreenWidth / baseReferenceResolution.x,
                 input.ScreenHeight / baseReferenceResolution.y);
@@ -152,7 +221,18 @@ namespace MajdataPlay
 
             var mainScale = 1f;
             var mainPosY = MainDisplayOriginalPosY;
-            var subPosY = SubDisplayOriginalPosY;
+            var zeroOffsetPosY = MainDisplayZeroOffsetPosY;
+            var subOriginalPosY = SubDisplayOriginalPosY;
+            if (isStacked)
+            {
+                // The main display rises above the system controls as far as the gap allows; the sub display stays at the top.
+                var spare = baseCanvasSize.y - MainDisplayHeight - SubDisplayHeight - StackedGap;
+                var bottom = Mathf.Max(0f, Mathf.Min(spare, input.SafeArea.yMin / baseScaleFactor));
+                mainPosY += bottom;
+                zeroOffsetPosY += bottom;
+                subOriginalPosY = screenCenterY - (SubDisplayHeight / 2f);
+            }
+            var subPosY = subOriginalPosY;
             var subScale = 1f;
             if (input.IsTransformEnabled)
             {
@@ -160,10 +240,10 @@ namespace MajdataPlay
                 {
                     mainScale = input.MainScreenScale;
                 }
-                mainPosY = MainDisplayZeroOffsetPosY -
+                mainPosY = zeroOffsetPosY -
                            (input.MainScreenOffset * MainDisplayOffsetStep) +
                            (screenCenterY * ((1f / mainScale) - 1f));
-                subPosY = SubDisplayOriginalPosY + (input.SubDisplayOffset * SubDisplayOffsetStep);
+                subPosY = subOriginalPosY + (input.SubDisplayOffset * SubDisplayOffsetStep);
                 subScale = input.SubDisplayScale;
             }
 
@@ -190,7 +270,64 @@ namespace MajdataPlay
                 subScale,
                 CreateArea(mainLeft, mainRight, mainTop, subBottom),
                 CreateArea(mainLeft, mainRight, 0f, mainBottom),
-                CreateArea(mainLeft, mainRight, subTop, canvasSize.y));
+                CreateArea(mainLeft, mainRight, subTop, canvasSize.y),
+                input.Arrangement);
+        }
+
+        /// <summary>
+        /// Calculates the layout of a wide screen, where the main display takes the whole height.
+        /// </summary>
+        /// <param name="input">The screen size, safe area and display settings to use.</param>
+        /// <returns>The calculated layout.</returns>
+        /// <remarks>
+        /// The main display is centered, or as close to the center as the column permits. Its scale keeps its center.
+        /// </remarks>
+        static ScreenPosCanvasLayout CalculateLandscape(in ScreenPosCanvasLayoutInput input)
+        {
+            // Positions are measured in units of which the screen is 1080 high, from its lower left corner.
+            var pixelsPerUnit = input.ScreenHeight / MainDisplayHeight;
+            var width = input.ScreenWidth / pixelsPerUnit;
+            var mainCenterX = width / 2f;
+            var columnCenterX = width + SubDisplayOutsideDistance;
+            var columnScale = 1f;
+            if (input.Arrangement == ScreenArrangement.CircleAndColumn)
+            {
+                var safeLeft = input.SafeArea.xMin / pixelsPerUnit;
+                var safeRight = input.SafeArea.xMax / pixelsPerUnit;
+                const float mainWidth = MainDisplayWidth + ColumnGap;
+                columnScale = Mathf.Min(1f, (safeRight - safeLeft - mainWidth) / ColumnSize.x);
+                var columnLeft = safeRight - (ColumnSize.x * columnScale);
+                mainCenterX = Mathf.Min(mainCenterX, columnLeft - ColumnGap - (MainDisplayWidth / 2f));
+                columnCenterX = (mainCenterX + (MainDisplayWidth / 2f) + ColumnGap + safeRight) / 2f;
+            }
+
+            var mainScale = 1f;
+            if (input.IsTransformEnabled)
+            {
+                if (input.MainScreenScale > 0f)
+                {
+                    mainScale = input.MainScreenScale;
+                }
+                mainCenterX += input.MainScreenOffset * LandscapeMainOffsetStep;
+            }
+
+            // As in the other arrangements the canvas scaler applies the scale of the main display.
+            var canvasSize = new Vector2(width / mainScale, MainDisplayHeight / mainScale);
+            var centerY = canvasSize.y / 2f;
+            var mainPosition = new Vector2((mainCenterX - (width / 2f)) / mainScale, centerY);
+            var mainLeft = mainPosition.x - (MainDisplayWidth / 2f);
+            var mainRight = mainPosition.x + (MainDisplayWidth / 2f);
+            return new ScreenPosCanvasLayout(
+                canvasSize,
+                canvasSize,
+                centerY,
+                mainPosition,
+                new Vector2((columnCenterX - (width / 2f)) / mainScale, centerY),
+                columnScale / mainScale,
+                default,
+                CreateArea(mainLeft, mainRight, 0f, centerY - (MainDisplayHeight / 2f)),
+                CreateArea(mainLeft, mainRight, centerY + (MainDisplayHeight / 2f), canvasSize.y),
+                input.Arrangement);
         }
 
         /// <summary>

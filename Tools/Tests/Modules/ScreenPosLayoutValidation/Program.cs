@@ -41,9 +41,109 @@ internal static class Program
         VerifyAnchoredPositionConversion();
         VerifyCoverPivotPosition();
         VerifyInputEquality();
+        VerifyArrangementSelection();
+        VerifyStacked();
+        VerifyLandscape();
         s_assertions += CornerUpdaterValidation.Run();
         Console.WriteLine($"SCREEN_POS_LAYOUT_VALIDATION_PASSED ({s_assertions} assertions)");
         return 0;
+    }
+
+    /// <summary>
+    /// Screens of 16:9 and taller keep the cabinet layout; shorter ones stack the displays or place them side by side.
+    /// </summary>
+    static void VerifyArrangementSelection()
+    {
+        Check(ScreenPosCanvasLayout.SelectArrangement(1080, 1920, true) == ScreenArrangement.Cabinet, "selection: 16:9 portrait");
+        Check(ScreenPosCanvasLayout.SelectArrangement(1206, 2622, true) == ScreenArrangement.Cabinet, "selection: phone in portrait");
+        Check(ScreenPosCanvasLayout.SelectArrangement(1640, 2360, true) == ScreenArrangement.Stacked, "selection: tablet in portrait");
+        Check(ScreenPosCanvasLayout.SelectArrangement(1000, 1000, true) == ScreenArrangement.Stacked, "selection: square window");
+        Check(ScreenPosCanvasLayout.SelectArrangement(2360, 1640, false) == ScreenArrangement.Circle, "selection: tablet in landscape");
+        Check(ScreenPosCanvasLayout.SelectArrangement(2622, 1206, true) == ScreenArrangement.CircleAndColumn, "selection: phone in landscape with the column");
+    }
+
+    /// <summary>
+    /// On a short portrait screen both displays take the full width as far as the height allows, without overlapping.
+    /// </summary>
+    static void VerifyStacked()
+    {
+        var air = Arrange(1640, 2360, ScreenArrangement.Stacked, new Rect(0f, 40f, 1640f, 2320f));
+        CheckFloat(1640f / air.CanvasSize.x, 1640f / 1080f, "stacked iPad Air: full width");
+        CheckFloat(air.SubDisplayPosition.y + 225f, air.CanvasSize.y, "stacked iPad Air: sub display at the top");
+        CheckFloat(air.SubDisplayPosition.y - 225f - (air.MainDisplayPosition.y + 540f), 8f, "stacked iPad Air: gap");
+        CheckFloat(air.MainDisplayPosition.y - 540f, air.CanvasSize.y - 1538f, "stacked iPad Air: the rest is below the circle");
+        CheckFloat(air.SubDisplayScale, 1f, "stacked iPad Air: sub display scale");
+
+        var pro = Arrange(2048, 2732, ScreenArrangement.Stacked, new Rect(0f, 40f, 2048f, 2692f));
+        CheckFloat(pro.CanvasSize.y, 1538f, "stacked 4:3: the height limits the scale");
+        CheckFloat(pro.MainDisplayPosition.y, 540f, "stacked 4:3: circle at the bottom");
+
+        var tall = Arrange(1080, 1800, ScreenArrangement.Stacked, new Rect(0f, 40f, 1080f, 1760f));
+        CheckFloat(tall.MainDisplayPosition.y, 580f, "stacked 5:3: circle above the safe area edge");
+
+        var moved = ScreenPosCanvasLayout.Calculate(new ScreenPosCanvasLayoutInput(1640, 2360, s_referenceResolution, true, 0.9f, 1f, -0.5f, 0.8f, ScreenArrangement.Stacked));
+        CheckFloat(moved.MainDisplayPosition.y, 567f, "stacked: main offset");
+        CheckFloat(moved.SubDisplayPosition.y, moved.CanvasSize.y - 275f, "stacked: sub offset");
+    }
+
+    /// <summary>
+    /// On a wide screen the circle takes the whole height. The column fits between it and the safe area edge.
+    /// </summary>
+    static void VerifyLandscape()
+    {
+        var alone = Arrange(2360, 1640, ScreenArrangement.Circle, new Rect(0f, 40f, 2360f, 1600f));
+        CheckFloat(alone.CanvasSize.y, 1080f, "circle: full height");
+        CheckVector(alone.MainDisplayPosition, 0f, 540f, "circle: centered");
+        Check(alone.SubDisplayPosition.x - 540f > alone.CanvasSize.x / 2f, "circle: sub display outside the screen");
+
+        VerifyColumn(2360, 1640, new Rect(0f, 40f, 2360f, 1600f), 0.999f);
+        VerifyColumn(2732, 2048, new Rect(0f, 40f, 2732f, 2008f), 0.75f);
+        VerifyColumn(2266, 1488, default, 1f);
+        VerifyColumn(2622, 1206, new Rect(186f, 63f, 2250f, 1143f), 0.99f);
+        VerifyColumn(1200, 1000, default, 0.4f);
+
+        var scaled = ScreenPosCanvasLayout.Calculate(new ScreenPosCanvasLayoutInput(1440, 1080, s_referenceResolution, true, 0.25f, 0.5f, 0f, 1f, ScreenArrangement.Circle));
+        CheckVector(scaled.CanvasSize, 2880f, 2160f, "circle: half scale doubles the canvas");
+        CheckVector(scaled.MainDisplayPosition, 270f, 1080f, "circle: scale keeps the center and the offset moves it sideways");
+        CheckFloat(scaled.SubCoverBottom.height, 540f, "circle: the space below is covered");
+    }
+
+    /// <summary>
+    /// Checks the layout with a column on one screen.
+    /// </summary>
+    /// <param name="width">The screen width in pixels.</param>
+    /// <param name="height">The screen height in pixels.</param>
+    /// <param name="safeArea">The safe area in pixels.</param>
+    /// <param name="minScale">The smallest acceptable scale of the column.</param>
+    static void VerifyColumn(int width, int height, Rect safeArea, float minScale)
+    {
+        var name = $"column {width}x{height}";
+        var layout = Arrange(width, height, ScreenArrangement.CircleAndColumn, safeArea);
+        var pixels = height / 1080f;
+        var safeLeft = (safeArea.width > 0f ? safeArea.xMin : 0f) - (width / 2f);
+        var safeRight = (safeArea.width > 0f ? safeArea.xMax : width) - (width / 2f);
+        var halfColumn = 230f * layout.SubDisplayScale;
+        CheckFloat(layout.CanvasSize.y, 1080f, name + ": circle height");
+        Check((layout.MainDisplayPosition.x - 540f) * pixels > safeLeft - 0.1f, name + ": circle inside the safe area");
+        Check(layout.MainDisplayPosition.x < 0.01f, name + ": circle not right of the center");
+        Check(layout.SubDisplayPosition.x - halfColumn >= layout.MainDisplayPosition.x + 540f + 13.9f, name + ": column beside the circle");
+        Check((layout.SubDisplayPosition.x + halfColumn) * pixels < safeRight + 0.1f, name + ": column inside the safe area");
+        Check(layout.SubDisplayScale >= minScale && layout.SubDisplayScale <= 1f, name + $": column scale {layout.SubDisplayScale}");
+    }
+
+    /// <summary>
+    /// Calculates an arrangement with default settings.
+    /// </summary>
+    /// <param name="width">The screen width in pixels.</param>
+    /// <param name="height">The screen height in pixels.</param>
+    /// <param name="arrangement">The arrangement.</param>
+    /// <param name="safeArea">The safe area in pixels.</param>
+    /// <returns>The layout.</returns>
+    static ScreenPosCanvasLayout Arrange(int width, int height, ScreenArrangement arrangement, Rect safeArea)
+    {
+        var isStacked = arrangement == ScreenArrangement.Stacked;
+        return ScreenPosCanvasLayout.Calculate(new ScreenPosCanvasLayoutInput(width, height, s_referenceResolution, true,
+            isStacked ? 1f : 0f, 1f, 0f, 1f, arrangement, safeArea));
     }
 
     /// <summary>

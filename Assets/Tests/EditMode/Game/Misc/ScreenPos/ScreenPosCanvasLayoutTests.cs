@@ -133,6 +133,96 @@ namespace MajdataPlay.Tests.Game.Misc.ScreenPos
             Assert.That(layout.ScreenCenterY, Is.EqualTo(960f));
         }
 
+        /// <summary>Checks which screens leave the cabinet proportions.</summary>
+        /// <param name="width">The screen width.</param>
+        /// <param name="height">The screen height.</param>
+        /// <param name="showsColumn">Whether the sub display is shown in landscape.</param>
+        /// <param name="expected">The expected arrangement.</param>
+        [TestCase(1080, 1920, false, ScreenArrangement.Cabinet)]
+        [TestCase(1206, 2622, false, ScreenArrangement.Cabinet)]
+        [TestCase(1640, 2360, true, ScreenArrangement.Stacked)]
+        [TestCase(2048, 2048, true, ScreenArrangement.Stacked)]
+        [TestCase(2360, 1640, false, ScreenArrangement.Circle)]
+        [TestCase(2360, 1640, true, ScreenArrangement.CircleAndColumn)]
+        public void SelectArrangement_FollowsProportions(int width, int height, bool showsColumn, ScreenArrangement expected)
+        {
+            Assert.That(ScreenPosCanvasLayout.SelectArrangement(width, height, showsColumn), Is.EqualTo(expected));
+        }
+
+        /// <summary>Checks that stacked displays are as large as the screen allows, do not overlap and end at the top edge.</summary>
+        /// <param name="width">The screen width.</param>
+        /// <param name="height">The screen height.</param>
+        /// <param name="diameter">The expected diameter of the circle in pixels.</param>
+        [TestCase(1640, 2360, 1640f)]
+        [TestCase(2048, 2732, 1918.42f)]
+        public void Calculate_Stacked_FillsScreen(int width, int height, float diameter)
+        {
+            var layout = ScreenPosCanvasLayout.Calculate(CreateInput(width, height, ScreenArrangement.Stacked, new Rect(0f, 40f, width, height - 40f)));
+
+            var pixels = width / layout.CanvasSize.x;
+            var subBottom = layout.SubDisplayPosition.y - 225f;
+            Assert.That(1080f * pixels, Is.EqualTo(diameter).Within(0.01f));
+            Assert.That(layout.SubDisplayScale, Is.EqualTo(1f));
+            Assert.That(layout.SubDisplayPosition.y + 225f, Is.EqualTo(layout.CanvasSize.y).Within(1e-2f), "top");
+            Assert.That(layout.MainDisplayPosition.y, Is.GreaterThanOrEqualTo(540f - 1e-2f), "bottom");
+            Assert.That(subBottom - (layout.MainDisplayPosition.y + 540f), Is.GreaterThanOrEqualTo(8f - 1e-2f), "gap");
+        }
+
+        /// <summary>Checks that the landscape circle fills the height and that a column stays clear of it and of unsafe areas.</summary>
+        /// <param name="width">The screen width.</param>
+        /// <param name="height">The screen height.</param>
+        /// <param name="sideInset">The unusable width at both sides.</param>
+        /// <param name="scale">The expected scale of the column.</param>
+        [TestCase(2360, 1640, 0, 1f)]
+        [TestCase(2732, 2048, 0, 0.75f)]
+        [TestCase(2622, 1206, 186, 1f)]
+        public void Calculate_CircleAndColumn_FitsBoth(int width, int height, int sideInset, float scale)
+        {
+            var safeArea = new Rect(sideInset, 0f, width - (2 * sideInset), height);
+
+            var layout = ScreenPosCanvasLayout.Calculate(CreateInput(width, height, ScreenArrangement.CircleAndColumn, safeArea));
+
+            var pixels = width / layout.CanvasSize.x;
+            var halfColumn = 230f * layout.SubDisplayScale;
+            Assert.That(1080f * pixels, Is.EqualTo(height).Within(0.1f), "circle diameter");
+            Assert.That(layout.SubDisplayScale, Is.EqualTo(scale).Within(0.01f));
+            Assert.That(((layout.MainDisplayPosition.x - 540f) * pixels) + (width / 2f), Is.GreaterThanOrEqualTo(safeArea.xMin - 0.1f), "circle left");
+            Assert.That(layout.SubDisplayPosition.x - halfColumn, Is.GreaterThan(layout.MainDisplayPosition.x + 540f), "gap");
+            Assert.That(((layout.SubDisplayPosition.x + halfColumn) * pixels) + (width / 2f), Is.LessThanOrEqualTo(safeArea.xMax + 0.1f), "column right");
+        }
+
+        /// <summary>Checks that the circle is centered and the sub display is off the screen without a column.</summary>
+        [Test]
+        public void Calculate_Circle_ShowsCircleOnly()
+        {
+            var layout = ScreenPosCanvasLayout.Calculate(CreateInput(2360, 1640, ScreenArrangement.Circle, default));
+
+            Assert.That(layout.MainDisplayPosition, Is.EqualTo(new Vector2(0f, 540f)));
+            Assert.That(layout.SubDisplayPosition.x - 540f, Is.GreaterThan(layout.CanvasSize.x / 2f));
+        }
+
+        /// <summary>Checks that the user's scale shrinks the landscape circle around its center.</summary>
+        [Test]
+        public void Calculate_CircleTransform_AppliesSettings()
+        {
+            var layout = ScreenPosCanvasLayout.Calculate(new ScreenPosCanvasLayoutInput(2360, 1640, s_reference, true, 0.1f, 0.5f, 0f, 1f, ScreenArrangement.Circle));
+
+            Assert.That(layout.CanvasSize.y, Is.EqualTo(2160f).Within(1e-2f));
+            Assert.That(layout.MainDisplayPosition.x, Is.EqualTo(108f).Within(1e-2f));
+            Assert.That(layout.MainDisplayPosition.y, Is.EqualTo(1080f).Within(1e-2f));
+        }
+
+        /// <summary>Creates an input without user settings.</summary>
+        /// <param name="width">The screen width.</param>
+        /// <param name="height">The screen height.</param>
+        /// <param name="arrangement">The arrangement to calculate.</param>
+        /// <param name="safeArea">The safe area, or the default for the whole screen.</param>
+        /// <returns>The layout input.</returns>
+        private static ScreenPosCanvasLayoutInput CreateInput(int width, int height, ScreenArrangement arrangement, Rect safeArea)
+        {
+            return new ScreenPosCanvasLayoutInput(width, height, s_reference, true, 0f, 1f, 0f, 1f, arrangement, safeArea);
+        }
+
         /// <summary>Checks the conversion of a layout pivot position into an anchored position.</summary>
         [Test]
         public void ToAnchoredPosition_CompensatesAnchorsAndPivot()
