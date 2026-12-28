@@ -111,7 +111,7 @@ namespace MajdataPlay.Alpha
             _noise?.Dispose();
         }
 
-        sealed class ScreenPass
+        internal sealed class ScreenPass
         {
             Material _material;
             AlphaVisualTimeline _timeline;
@@ -187,7 +187,7 @@ namespace MajdataPlay.Alpha
                     var material = new Material(_material) { hideFlags = HideFlags.HideAndDontSave };
                     if (i == 1) material.EnableKeyword("ALPHA_SHATTER"); else material.DisableKeyword("ALPHA_SHATTER");
                     _warmMaterials.Add(material);
-                    if (i == 1) DrawGlass(cmd, new Vector2Int(descriptor.width, descriptor.height));
+                    if (i == 1) DrawGlass(cmd, new Vector2Int(descriptor.width, descriptor.height), 1, .5f);
                     cmd.Blit(InputId, WarmId, material, 0);
                     if (i == 1) cmd.ReleaseTemporaryRT(AlphaGlassMesh.MapId);
                 }
@@ -276,10 +276,9 @@ namespace MajdataPlay.Alpha
                 Mathf.Max(1, Mathf.RoundToInt(width * (_playfieldRect.z - _playfieldRect.x))),
                 Mathf.Max(1, Mathf.RoundToInt(height * (_playfieldRect.w - _playfieldRect.y))));
 
-            void DrawGlass(CommandBuffer cmd, Vector2Int size)
+            void DrawGlass(CommandBuffer cmd, Vector2Int size, float strength, float phase)
             {
-                AlphaGlassMesh.SetParameters(_glassParameters, _material.GetFloat("_Shatter"),
-                    _material.GetFloat("_ShatterPhase"), (float)size.x / size.y);
+                AlphaGlassMesh.SetParameters(_glassParameters, strength, phase, (float)size.x / size.y);
                 cmd.GetTemporaryRT(AlphaGlassMesh.MapId,
                     new RenderTextureDescriptor(size.x,size.y,AlphaGlassMesh.MapFormat,24),FilterMode.Point);
                 cmd.SetRenderTarget(AlphaGlassMesh.MapId);
@@ -305,7 +304,9 @@ namespace MajdataPlay.Alpha
                     _seed = false;
                 }
                 var glass = _material.IsKeywordEnabled("ALPHA_SHATTER");
-                if (glass) DrawGlass(cmd, GlassSize(descriptor.width, descriptor.height));
+                if (glass)
+                    DrawGlass(cmd, GlassSize(descriptor.width, descriptor.height),
+                        _material.GetFloat("_Shatter"), _material.GetFloat(ShatterPhaseId));
                 cmd.Blit(InputId, source, _material, 0);
                 if (glass) cmd.ReleaseTemporaryRT(AlphaGlassMesh.MapId);
                 if (AdvanceHistory())
