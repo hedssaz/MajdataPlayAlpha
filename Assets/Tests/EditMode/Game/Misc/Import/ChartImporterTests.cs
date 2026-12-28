@@ -8,10 +8,12 @@ using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using MajdataPlay.Import;
 using MajdataPlay.IO.Storage;
+using MajdataPlay.Scenes.Game;
 using MajdataPlay.Tests;
 using MajdataPlay.Tests.Game.Misc.Support;
 using NUnit.Framework;
 using TMPro;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 #nullable enable
@@ -381,6 +383,46 @@ namespace MajdataPlay.Tests.Game.Misc.Import
                 Assert.That(File.Exists(paths[0]), Is.True);
                 Assert.That(File.Exists(paths[1]), Is.False);
             });
+        }
+
+        /// <summary>
+        /// Checks that an import ends a pause, because the transition to the next scene never ends while the time stands
+        /// still, and that the app losing the focus does not pause the play again.
+        /// </summary>
+        [Test]
+        public void Import_EndsThePauseOfASong()
+        {
+            var game = _objects.Add<GamePlayManager>();
+            var savedGame = Majdata<GamePlayManager>.Instance;
+            var savedScene = SceneSwitcher.CurrentScene;
+            var timeScale = Time.timeScale;
+            try
+            {
+                Majdata<GamePlayManager>.Free();
+                Majdata<GamePlayManager>.Instance = game;
+                PrivateMember.SetStaticProperty(typeof(SceneSwitcher), nameof(SceneSwitcher.CurrentScene), MajScenes.Game);
+                PrivateMember.SetProperty(game, nameof(GamePlayManager.IsPaused), true);
+                Time.timeScale = 0;
+
+                // The switcher of this test can not change the scene.
+                var import = (ValueTask)PrivateMember.InvokeStatic(typeof(ChartImporter), "Import")!;
+                Assert.That(import.IsFaulted, Is.True);
+                Assert.That(import.AsTask().Exception, Is.Not.Null);
+
+                Assert.That(Time.timeScale, Is.EqualTo(1f));
+                game.Pause();
+                Assert.That(Time.timeScale, Is.EqualTo(1f));
+            }
+            finally
+            {
+                Time.timeScale = timeScale;
+                PrivateMember.SetStaticProperty(typeof(SceneSwitcher), nameof(SceneSwitcher.CurrentScene), savedScene);
+                Majdata<GamePlayManager>.Free();
+                if (savedGame != null)
+                {
+                    Majdata<GamePlayManager>.Instance = savedGame;
+                }
+            }
         }
 
         /// <summary>Checks that importing the same chart twice keeps both copies under distinct names.</summary>

@@ -190,6 +190,16 @@ namespace MajdataPlay.Scenes.Game
             _pauseUI?.Hide();
         }
 
+        /// <summary>
+        /// Gives the play up because the game opens another scene by itself. The transition would never end while the time
+        /// stands still in the pause menu.
+        /// </summary>
+        internal void GiveUp()
+        {
+            MajDebug.LogInfo("Pause", $"The play is given up at {_thisFrameSec:F2} s because another scene is opened");
+            LeavePause();
+        }
+
         /// <summary>Starts the song again from the pause menu.</summary>
         internal void RetryFromPause()
         {

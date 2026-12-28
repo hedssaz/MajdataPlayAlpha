@@ -4,6 +4,7 @@
 using Cysharp.Threading.Tasks;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.IO.Storage;
+using MajdataPlay.Scenes.Game;
 using MajdataPlay.Utils;
 #if UNITY_ANDROID
 using MajdataPlay.Platform.Android;
@@ -289,6 +290,10 @@ namespace MajdataPlay.Import
                 {
                     nextScene = MajScenes.Login;
                     await UniTask.Yield();
+                }
+                if (Majdata<GamePlayManager>.Instance is { } game && game != null)
+                {
+                    game.GiveUp();
                 }
                 await MajInstances.SceneSwitcher.SwitchSceneAsync("Empty", false);
                 await UniTask.Delay(300);
