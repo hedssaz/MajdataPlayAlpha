@@ -17,6 +17,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 #if UNITY_IOS && !UNITY_EDITOR
 using System.Runtime.InteropServices;
 #endif
@@ -42,26 +43,55 @@ namespace MajdataPlay.Import
         /// <summary>Holds the names of opened files that could not be copied from their owner.</summary>
         private static readonly ConcurrentQueue<string> s_unreadableFiles = new();
 
-        /// <summary>Describes one queued import source and whether consuming it may delete the source.</summary>
-        /// <remarks>
-        /// A shared or platform-provided temporary file is deleted after the import, while a document the user picked
-        /// through the storage picker belongs to its provider and must survive the import.
-        /// </remarks>
+        /// <summary>
+        /// The folder of the game that holds shared archives until their charts are imported. OpenFileBridge.mm moves them
+        /// there. An archive that is still there at the next start was not imported.
+        /// </summary>
+        internal const string QueueDirectoryName = "ImportQueue";
+
+        /// <summary>The folder of the game for archives that were not imported at the second try either. They stay there for the player.</summary>
+        internal const string FailedDirectoryName = "ImportFailed";
+
+        /// <summary>The folder that a chart is copied to before it gets its name, so that an interrupted copy is never taken for a chart.</summary>
+        private const string StagingDirectoryName = ".importing";
+
+        /// <summary>Whether the running import tries an archive again, whose charts may be there in part.</summary>
+        private static bool s_isRetry = false;
+
+        /// <summary>What happens to a source after its import.</summary>
+        private enum SourceUse
+        {
+            /// <summary>It belongs to the player.</summary>
+            Keep,
+
+            /// <summary>It is the only copy that the game knows, so it is deleted when its charts are imported.</summary>
+            DeleteWhenImported,
+
+            /// <summary>It is a copy of a file that the player still has.</summary>
+            Delete
+        }
+
+        /// <summary>Describes one queued import source.</summary>
         private readonly struct PendingImport
         {
             /// <summary>Gets the queued storage entry.</summary>
             public FileSystemEntry Entry { get; }
 
-            /// <summary>Gets whether the source is a consumed temporary file that is deleted after the import.</summary>
-            public bool DeleteSourceAfterImport { get; }
+            /// <summary>Gets what happens to the source after the import.</summary>
+            public SourceUse Use { get; }
+
+            /// <summary>Gets whether the source was not imported at an earlier try.</summary>
+            public bool IsRetry { get; }
 
             /// <summary>Initializes one queued import source.</summary>
             /// <param name="entry">The storage entry to import.</param>
-            /// <param name="deleteSourceAfterImport">Whether the source is a temporary file consumed by the import.</param>
-            public PendingImport(FileSystemEntry entry, bool deleteSourceAfterImport)
+            /// <param name="use">What happens to the source after the import.</param>
+            /// <param name="isRetry">Whether the source was not imported at an earlier try.</param>
+            public PendingImport(FileSystemEntry entry, SourceUse use, bool isRetry = false)
             {
                 Entry = entry;
-                DeleteSourceAfterImport = deleteSourceAfterImport;
+                Use = use;
+                IsRetry = isRetry;
             }
         }
 
@@ -125,6 +155,7 @@ namespace MajdataPlay.Import
             }
             TakeOpenedFiles();
 #endif
+            QueueInterruptedImports();
             if (s_pendingImportTasks.Count != 0)
             {
                 s_importTask = Import();
@@ -136,8 +167,51 @@ namespace MajdataPlay.Import
             var entry = FileSystem.GetEntry(tempFilePath);
             if (entry != null)
             {
-                // A shared or platform-provided path is a temporary file that the import consumes.
-                s_pendingImportTasks.Enqueue(new PendingImport(entry, deleteSourceAfterImport: false));
+                s_pendingImportTasks.Enqueue(new PendingImport(entry, SourceUse.Keep));
+            }
+        }
+
+        /// <summary>Queues an archive that another app shared with the game.</summary>
+        /// <param name="path">The archive in the queue folder, or a copy when the player still has the original.</param>
+        /// <returns>False when the file does not exist.</returns>
+        internal static bool AddSharedArchive(string path)
+        {
+            if (FileSystem.GetEntry(path) is not { } entry)
+            {
+                return false;
+            }
+            s_pendingImportTasks.Enqueue(new PendingImport(entry, IsIn(entry, QueueDirectoryName) ? SourceUse.DeleteWhenImported : SourceUse.Delete));
+            return true;
+        }
+
+        /// <summary>Queues the shared archives of an earlier session that were not imported, for one more try.</summary>
+        /// <remarks>They are moved out of the queue folder first. So one that stops the game is not tried at every start.</remarks>
+        internal static void QueueInterruptedImports()
+        {
+            try
+            {
+                if (MajEnv.RootDirectory.FindDirectory(QueueDirectoryName) is not { } queue)
+                {
+                    return;
+                }
+                var waiting = s_pendingImportTasks.Where(x => IsIn(x.Entry, QueueDirectoryName)).Select(x => x.Entry.Name).ToHashSet();
+                foreach (var entry in queue.EnumerateEntries().ToArray())
+                {
+                    if (entry.IsDirectory || IsExcluded(entry) || waiting.Contains(entry.Name))
+                    {
+                        continue;
+                    }
+                    MajDebug.LogInfo(nameof(ChartImporter), $"Not imported last time, trying again: {entry.Name}");
+                    if (FileSystem.GetEntry(MoveToFailed(entry)) is { } moved)
+                    {
+                        s_pendingImportTasks.Enqueue(new PendingImport(moved, SourceUse.DeleteWhenImported, isRetry: true));
+                    }
+                }
+                DeleteIfEmpty(QueueDirectoryName);
+            }
+            catch (Exception e)
+            {
+                MajDebug.LogException(nameof(ChartImporter), e);
             }
         }
 #if UNITY_IOS && !UNITY_EDITOR
@@ -165,11 +239,7 @@ namespace MajdataPlay.Import
                 var path = Marshal.PtrToStringUTF8(pointer);
                 Free(pointer);
                 MajDebug.LogInfo(nameof(ChartImporter), $"Opened file: {path}");
-                if (FileSystem.GetEntry(path) is { } entry)
-                {
-                    s_pendingImportTasks.Enqueue(new PendingImport(entry, deleteSourceAfterImport: true));
-                }
-                else
+                if (!AddSharedArchive(path))
                 {
                     s_unreadableFiles.Enqueue(Path.GetFileName(path));
                 }
@@ -229,35 +299,7 @@ namespace MajdataPlay.Import
             {
                 AddProblem("MAJTEXT_IMPORT_FAILED", name);
             }
-            s_importRoot = MajEnv.ChartDirectory.CreateDirectory(SongStorage.ImportCollectionName);
-            while (s_pendingImportTasks.TryDequeue(out var pending))
-            {
-                var entry = pending.Entry;
-                var chartsBefore = s_importedCharts;
-                MajDebug.LogDebug("[ChartImporter] Got entry: " + entry.Location);
-
-                try
-                {
-                    if (entry.IsDirectory)
-                    {
-                        await ImportDirectoryAsync(entry);
-                    }
-                    else
-                    {
-                        await ImportArchiveAsync(entry, pending.DeleteSourceAfterImport);
-                    }
-                    if (s_importedCharts == chartsBefore)
-                    {
-                        AddProblem("MAJTEXT_IMPORT_NO_CHART", entry.Name);
-                    }
-                }
-                catch (Exception e)
-                {
-                    // A single unreadable package must not discard the remaining queued entries.
-                    MajDebug.LogError($"[ChartImporter] Import FAILED: {entry.Location}\n{e}");
-                    AddProblem("MAJTEXT_IMPORT_FAILED", entry.Name);
-                }
-            }
+            await ImportPendingAsync();
             var progress = new Progress<string>();
             progress.ProgressChanged += (o, e) =>
             {
@@ -293,6 +335,120 @@ namespace MajdataPlay.Import
             }
         }
 
+        /// <summary>Imports all queued sources.</summary>
+        /// <returns>An operation that completes when the queue is empty.</returns>
+        private static async ValueTask ImportPendingAsync()
+        {
+            s_importRoot = MajEnv.ChartDirectory.CreateDirectory(SongStorage.ImportCollectionName);
+            while (s_pendingImportTasks.TryDequeue(out var pending))
+            {
+                var entry = pending.Entry;
+                var chartsBefore = s_importedCharts;
+                var isRead = false;
+                MajDebug.LogDebug("[ChartImporter] Got entry: " + entry.Location);
+                s_isRetry = pending.IsRetry;
+                try
+                {
+                    if (entry.IsDirectory)
+                    {
+                        await ImportDirectoryAsync(entry);
+                    }
+                    else
+                    {
+                        await ImportArchiveAsync(entry);
+                    }
+                    isRead = true;
+                    if (s_importedCharts == chartsBefore)
+                    {
+                        AddProblem("MAJTEXT_IMPORT_NO_CHART", entry.Name);
+                    }
+                }
+                catch (Exception e)
+                {
+                    // A single unreadable package must not discard the remaining queued entries.
+                    MajDebug.LogError($"[ChartImporter] Import FAILED: {entry.Location}\n{e}");
+                    AddProblem("MAJTEXT_IMPORT_FAILED", entry.Name);
+                }
+                finally
+                {
+                    s_isRetry = false;
+                }
+                ReleaseSource(pending, isRead, isRead && s_importedCharts != chartsBefore);
+            }
+        }
+
+        /// <summary>Deletes a source that is no longer needed, or keeps an archive that was not imported and tells the player.</summary>
+        /// <param name="pending">The source.</param>
+        /// <param name="isRead">Whether it could be read. When it was, another try would find no chart either.</param>
+        /// <param name="isImported">Whether all of its charts are imported.</param>
+        private static void ReleaseSource(in PendingImport pending, bool isRead, bool isImported)
+        {
+            var entry = pending.Entry;
+            if (pending.Use == SourceUse.Delete || (pending.Use == SourceUse.DeleteWhenImported && isImported))
+            {
+                TryDeleteFile(entry.Location);
+                DeleteIfEmpty(QueueDirectoryName);
+                DeleteIfEmpty(FailedDirectoryName);
+                return;
+            }
+            if (isImported)
+            {
+                return;
+            }
+            var isQueued = IsIn(entry, QueueDirectoryName);
+            if (isQueued && !isRead)
+            {
+                AddProblem("MAJTEXT_IMPORT_RETRY", entry.Name);
+                return;
+            }
+            if (isQueued)
+            {
+                try
+                {
+                    MoveToFailed(entry);
+                    DeleteIfEmpty(QueueDirectoryName);
+                }
+                catch (Exception e)
+                {
+                    MajDebug.LogException(nameof(ChartImporter), e);
+                }
+            }
+            if (isQueued || pending.IsRetry)
+            {
+                AddProblem("MAJTEXT_IMPORT_KEPT", FailedDirectoryName);
+            }
+        }
+
+        /// <summary>Gets whether an entry is directly in one of the folders for shared archives.</summary>
+        private static bool IsIn(FileSystemEntry entry, string directoryName)
+        {
+            // iOS has two paths for the same folder, so only the last part is compared.
+            return Path.GetFileName(Path.GetDirectoryName(entry.Location)) == directoryName;
+        }
+
+        /// <summary>Moves an archive to the folder where the player finds it.</summary>
+        /// <returns>Its new location.</returns>
+        /// <exception cref="IOException">The archive could not be moved.</exception>
+        private static string MoveToFailed(FileSystemEntry entry)
+        {
+            var directory = MajEnv.RootDirectory.CreateDirectory(FailedDirectoryName);
+            var name = entry.Name;
+            for (var i = 1; directory.FindEntry(name) is not null; i++)
+            {
+                name = $"{Path.GetFileNameWithoutExtension(entry.Name)} ({i}){Path.GetExtension(entry.Name)}";
+            }
+            return FileSystem.File.Move(entry.Location, directory.Location, name).Location;
+        }
+
+        /// <summary>Removes one of the folders for shared archives when nothing is in it.</summary>
+        private static void DeleteIfEmpty(string directoryName)
+        {
+            if (MajEnv.RootDirectory.FindDirectory(directoryName) is { } directory && !directory.EnumerateEntries().Any())
+            {
+                TryDeleteDirectory(directory);
+            }
+        }
+
         /// <summary>Records a message about an entry that added no chart; it is shown when the import ends.</summary>
         /// <param name="key">The localization key, whose text takes the entry's name.</param>
         /// <param name="name">The name of the entry.</param>
@@ -303,13 +459,9 @@ namespace MajdataPlay.Import
 
         /// <summary>Extracts one queued archive into a private temporary directory and imports the chart layout it contains.</summary>
         /// <param name="entry">The queued <c>.zip</c> or <c>.adx</c> archive entry.</param>
-        /// <param name="deleteSourceAfterImport">Whether the source is a consumed temporary file that is deleted afterwards.</param>
         /// <returns>An operation that completes after the archive contents have been imported.</returns>
-        /// <remarks>
-        /// The temporary extraction directory is always removed. The source file is deleted only for a consumed
-        /// temporary file; a document the user picked is left untouched.
-        /// </remarks>
-        private static async ValueTask ImportArchiveAsync(FileSystemEntry entry, bool deleteSourceAfterImport)
+        /// <remarks>The temporary extraction directory is always removed.</remarks>
+        private static async ValueTask ImportArchiveAsync(FileSystemEntry entry)
         {
             var extension = Path.GetExtension(entry.Name).ToLowerInvariant();
             if (extension != ".zip" && extension != ".adx")
@@ -333,13 +485,6 @@ namespace MajdataPlay.Import
             finally
             {
                 TryDeleteDirectory(outputDirectory);
-#if UNITY_ANDROID || UNITY_IOS
-                if (deleteSourceAfterImport)
-                {
-                    // Only a consumed temporary file is deleted; a document the user picked must survive.
-                    TryDeleteFile(entry.Location);
-                }
-#endif
             }
         }
 
@@ -415,16 +560,35 @@ namespace MajdataPlay.Import
             }
         }
 
-        /// <summary>Copies one chart directory into a collection directory under a name that is still available.</summary>
+        /// <summary>
+        /// Copies one chart directory into a collection directory under a name that is still available. A chart that an
+        /// earlier try already imported is not copied again.
+        /// </summary>
         /// <param name="source">The chart directory to copy.</param>
         /// <param name="destinationRoot">The collection directory receiving the chart through its original backend.</param>
         /// <param name="name">The requested chart directory name.</param>
         /// <returns>An operation that completes after the chart has been copied.</returns>
         private static async ValueTask ImportChartAsync(StorageDirectory source, StorageDirectory destinationRoot, string name)
         {
-            var destinationDirectory = CreateUniqueDirectory(destinationRoot, name);
             MajInstances.SceneSwitcher.SetLoadingText($"Importing...\n{name}");
-            StorageDirectoryTransfer.Copy(source, destinationDirectory);
+            if (FindAvailableName(destinationRoot, name, s_isRetry ? source : null) is { } availableName)
+            {
+                if (destinationRoot.FindDirectory(StagingDirectoryName) is { } interrupted)
+                {
+                    interrupted.Delete(recursive: true);
+                }
+                var staging = destinationRoot.CreateDirectory(StagingDirectoryName);
+                try
+                {
+                    StorageDirectoryTransfer.Copy(source, staging);
+                    staging.Rename(availableName);
+                }
+                catch
+                {
+                    TryDeleteDirectory(staging);
+                    throw;
+                }
+            }
             s_importedCharts++;
             await UniTask.Yield();
         }
@@ -491,23 +655,36 @@ namespace MajdataPlay.Import
             return entry.IsHidden || entry.IsSystem || entry.Name.StartsWith(".");
         }
 
-        /// <summary>Creates a destination directory without colliding with an existing directory.</summary>
+        /// <summary>Finds a name for a chart directory that does not collide with an existing directory.</summary>
         /// <param name="root">The existing parent directory and its owning backend.</param>
         /// <param name="name">The requested child directory name.</param>
-        /// <returns>The created directory, using a <c>name (i)</c> variant when the requested name is occupied.</returns>
+        /// <param name="chart">The chart to look for among the directories with this name, or null.</param>
+        /// <returns>The name, or a <c>name (i)</c> variant when it is occupied. Null when <paramref name="chart"/> is there.</returns>
         /// <exception cref="ArgumentException">The requested child name is invalid.</exception>
         /// <exception cref="DirectoryNotFoundException">The parent directory no longer exists.</exception>
-        /// <exception cref="UnauthorizedAccessException">Querying or creating the destination was denied.</exception>
-        /// <exception cref="NotSupportedException">The backend cannot create directories.</exception>
-        /// <exception cref="IOException">Querying or creating the destination failed.</exception>
-        private static StorageDirectory CreateUniqueDirectory(StorageDirectory root, string name)
+        /// <exception cref="UnauthorizedAccessException">Querying the destination was denied.</exception>
+        /// <exception cref="IOException">Querying the destination failed.</exception>
+        private static string? FindAvailableName(StorageDirectory root, string name, StorageDirectory? chart)
         {
             var candidateName = name;
-            for (var i = 1; root.FindDirectory(candidateName) is not null; i++)
+            for (var i = 1; root.FindDirectory(candidateName) is { } existing; i++)
             {
+                if (chart is not null && HasSameFiles(chart, existing))
+                {
+                    return null;
+                }
                 candidateName = $"{name} ({i})";
             }
-            return root.CreateDirectory(candidateName);
+            return candidateName;
+        }
+
+        /// <summary>Compares the names and sizes of the files in two directories.</summary>
+        private static bool HasSameFiles(StorageDirectory first, StorageDirectory second)
+        {
+            return FilesOf(first).SetEquals(FilesOf(second));
+
+            static HashSet<(string Name, long? Length)> FilesOf(StorageDirectory directory) =>
+                directory.EnumerateEntries().Select(x => (x.Name, x.IsDirectory ? null : x.Length)).ToHashSet();
         }
 
         /// <summary>Extracts one archive into a temporary directory while rejecting entries that escape it.</summary>
@@ -637,8 +814,7 @@ namespace MajdataPlay.Import
                         MajDebug.LogError(nameof(ChartImporter), $"GetEntry failed for {uri}");
                         continue;
                     }
-                    // A shared URI is a temporary file provided for this import and is consumed afterwards.
-                    s_pendingImportTasks.Enqueue(new PendingImport(entry, deleteSourceAfterImport: true));
+                    s_pendingImportTasks.Enqueue(new PendingImport(entry, SourceUse.DeleteWhenImported));
                 }
             }
             else if (action == Intent.ActionSend)
@@ -651,8 +827,7 @@ namespace MajdataPlay.Import
                     return;
                 }
 
-                // A shared URI is a temporary file provided for this import and is consumed afterwards.
-                s_pendingImportTasks.Enqueue(new PendingImport(entry, deleteSourceAfterImport: true));
+                s_pendingImportTasks.Enqueue(new PendingImport(entry, SourceUse.DeleteWhenImported));
             }
         }
 
@@ -696,7 +871,7 @@ namespace MajdataPlay.Import
                     return;
                 }
                 // The picked document belongs to its provider and must survive the import.
-                s_pendingImportTasks.Enqueue(new PendingImport(entry, deleteSourceAfterImport: false));
+                s_pendingImportTasks.Enqueue(new PendingImport(entry, SourceUse.Keep));
             }
             catch (Exception e)
             {

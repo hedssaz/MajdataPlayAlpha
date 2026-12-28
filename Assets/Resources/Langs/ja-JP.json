@@ -542,6 +542,8 @@
     "MAJTEXT_IMPORT_DONE": "{0} 件の譜面をインポートしました",
     "MAJTEXT_IMPORT_FAILED": "{0}：読み込めませんでした",
     "MAJTEXT_IMPORT_NO_CHART": "{0}：譜面が見つかりません。譜面フォルダーには maidata.txt と track.mp3 が必要です",
+    "MAJTEXT_IMPORT_RETRY": "アーカイブは残っています。次の起動時にもう一度試します",
+    "MAJTEXT_IMPORT_KEPT": "アーカイブは「ファイル」アプリの {0} フォルダーにあります",
     "MAJTEXT_LIST_EMPTY_COLLECTION": "このコレクションは空か、条件に一致する譜面がありません",
     "MAJTEXT_LIST_INPUT_HINT": "SelectP1/セカンドスクリーンをタッチで曲を検索・並べ替え、長押しするとリフレッシュ。曲のジャケットをタッチしてランダム選曲。4番キーを長押しして練習モードを開始、5番キーでログアウト。Alt+Enterでフルスクリーンモードに切り替え。Alt+F4でゲームを終了。",
     "MAJTEXT_LIST_NO_PLAY_RECORD": "プレイ記録がありません",

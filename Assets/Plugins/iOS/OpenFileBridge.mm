@@ -8,8 +8,12 @@
 #define MAJ_HAS_UNITY_SCENE 1
 #endif
 
-// Copies chart archives opened from other apps into the temporary directory. The game takes them from a queue,
-// because the first ones may arrive before any GameObject exists.
+// Takes chart archives opened from other apps. The game reads their paths from a queue, because the first ones may arrive
+// before any GameObject exists.
+//
+// A shared archive that iOS left in Documents/Inbox is the only copy that the player may have. It is moved to
+// Documents/ImportQueue, where it stays until its charts are imported (see ChartImporter.QueueDirectoryName). Of a file
+// that is opened in its place, a copy in the temporary directory is used.
 
 static NSMutableArray<NSString*>* s_openedFiles;
 static int s_pendingCopies;
@@ -44,8 +48,34 @@ static BOOL CopyArchive(NSURL* source, NSString* target, NSError** error)
     return copied;
 }
 
+// Moves an archive out of Documents/Inbox. Returns nil for a file from another place.
+static NSString* MoveFromInbox(NSURL* url)
+{
+    NSString* documents = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+    if (![url.path.stringByDeletingLastPathComponent hasSuffix:[documents stringByAppendingPathComponent:@"Inbox"]])
+        return nil;
+    NSFileManager* files = [NSFileManager defaultManager];
+    NSString* directory = [documents stringByAppendingPathComponent:@"ImportQueue"];
+    [files createDirectoryAtPath:directory withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString* name = url.lastPathComponent;
+    NSString* target = [directory stringByAppendingPathComponent:name];
+    for (int i = 1; [files fileExistsAtPath:target]; i++)
+        target = [directory stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"%@ (%d).%@", name.stringByDeletingPathExtension, i, name.pathExtension]];
+    NSError* error = nil;
+    if ([files moveItemAtPath:url.path toPath:target error:&error])
+        return target;
+    NSLog(@"[OpenFileBridge] move failed: %@", error);
+    return nil;
+}
+
 static void OpenArchive(NSURL* url)
 {
+    if (NSString* path = MoveFromInbox(url))
+    {
+        @synchronized (OpenedFiles()) { [OpenedFiles() addObject:path]; }
+        return;
+    }
     BOOL isScoped = [url startAccessingSecurityScopedResource];
     @synchronized (OpenedFiles()) { s_pendingCopies++; }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -58,10 +88,6 @@ static void OpenArchive(NSURL* url)
         BOOL copied = CopyArchive(url, target, &error);
         if (!copied)
             NSLog(@"[OpenFileBridge] copy failed: %@", error);
-        // iOS leaves its own copy of a file shared without access to the original in Documents/Inbox.
-        else if ([url.URLByDeletingLastPathComponent.lastPathComponent isEqualToString:@"Inbox"] &&
-                 [url.path containsString:[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/Inbox"]])
-            [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
         if (isScoped)
             [url stopAccessingSecurityScopedResource];
 
@@ -73,7 +99,7 @@ static void OpenArchive(NSURL* url)
     });
 }
 
-// Returns the next copied archive, or null. The caller passes the string to MajFreeOpenedFile. The file is missing if it could not be read.
+// Returns the path of the next archive, or null. The caller passes the string to MajFreeOpenedFile. The file is missing if it could not be read.
 extern "C" char* MajTakeOpenedFile()
 {
     @synchronized (OpenedFiles())

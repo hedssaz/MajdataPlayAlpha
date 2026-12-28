@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -146,7 +147,7 @@ namespace MajdataPlay.Tests.Game.Misc.Import
             {
                 var archive = CreateArchive("Song.zip", ("maidata.txt", ChartFixture.CreateMaidata("Song")), ("track.mp3", "audio"), ("bg.png", "cover"));
 
-                await InvokeStepAsync("ImportArchiveAsync", archive, false);
+                await InvokeStepAsync("ImportArchiveAsync", archive);
 
                 var chart = _importRoot.FindDirectory("Song");
                 Assert.That(chart, Is.Not.Null);
@@ -179,7 +180,7 @@ namespace MajdataPlay.Tests.Game.Misc.Import
                     (".hidden/maidata.txt", ChartFixture.CreateMaidata("Hidden")),
                     (".hidden/track.mp3", "f"));
 
-                await InvokeStepAsync("ImportArchiveAsync", archive, false);
+                await InvokeStepAsync("ImportArchiveAsync", archive);
 
                 Assert.That(_importRoot.FindDirectory("Single"), Is.Not.Null);
                 var pack = _chartRoot.FindDirectory("Pack");
@@ -204,7 +205,7 @@ namespace MajdataPlay.Tests.Game.Misc.Import
 
                 try
                 {
-                    await InvokeStepAsync("ImportArchiveAsync", archive, false);
+                    await InvokeStepAsync("ImportArchiveAsync", archive);
                 }
                 catch (Exception exception)
                 {
@@ -229,11 +230,156 @@ namespace MajdataPlay.Tests.Game.Misc.Import
                 var vanished = CreateArchive("Gone.zip", ("maidata.txt", ChartFixture.CreateMaidata("Gone")), ("track.mp3", "a"));
                 _temporary.Directory.FindFile("Gone.zip")!.Delete();
 
-                await InvokeStepAsync("ImportArchiveAsync", unsupported, false);
-                await InvokeStepAsync("ImportArchiveAsync", vanished, false);
+                await InvokeStepAsync("ImportArchiveAsync", unsupported);
+                await InvokeStepAsync("ImportArchiveAsync", vanished);
 
                 Assert.That(_importRoot.EnumerateEntries(), Is.Empty);
                 Assert.That(MajEnv.TempDirectory.EnumerateEntries(), Is.Empty);
+            });
+        }
+
+        /// <summary>Gets the folder of the game with the given name.</summary>
+        private static StorageDirectory? GameFolder(string name) => MajEnv.RootDirectory.FindDirectory(name);
+
+        /// <summary>Puts an archive where iOS leaves a shared one.</summary>
+        /// <returns>Its path.</returns>
+        private string ShareArchive(string name, params (string Name, string? Content)[] entries)
+        {
+            var archive = CreateArchive(name, entries);
+            return FileSystem.File.Move(archive.Location, MajEnv.RootDirectory.CreateDirectory(ChartImporter.QueueDirectoryName).Location, name).Location;
+        }
+
+        /// <summary>Imports what is queued.</summary>
+        /// <returns>The messages for the player.</returns>
+        private static async UniTask<string[]> ImportQueuedAsync()
+        {
+            var problems = PrivateMember.GetStaticField<List<string>>(typeof(ChartImporter), "s_problems");
+            problems.Clear();
+            LogAssert.ignoreFailingMessages = true;
+            await InvokeStepAsync("ImportPendingAsync");
+            LogAssert.ignoreFailingMessages = false;
+            Assert.That(MajEnv.TempDirectory.EnumerateEntries(), Is.Empty);
+            return problems.ToArray();
+        }
+
+        /// <summary>Checks that a shared archive is deleted only after its charts are imported.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SharedArchive_IsDeletedWhenItIsImported()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                var path = ShareArchive("Song.zip", ("maidata.txt", ChartFixture.CreateMaidata("Song")), ("track.mp3", "audio"));
+                Assert.That(ChartImporter.AddSharedArchive(path), Is.True);
+                Assert.That(ChartImporter.AddSharedArchive(path + "x"), Is.False);
+                ChartImporter.QueueInterruptedImports();
+                Assert.That(QueueCount(), Is.EqualTo(1), "it was shared in this session");
+                Assert.That(File.Exists(path), Is.True);
+
+                Assert.That(await ImportQueuedAsync(), Is.Empty);
+
+                Assert.That(_importRoot.FindDirectory("Song"), Is.Not.Null);
+                Assert.That(GameFolder(ChartImporter.QueueDirectoryName), Is.Null);
+                Assert.That(GameFolder(ChartImporter.FailedDirectoryName), Is.Null);
+            });
+        }
+
+        /// <summary>Checks that an unreadable archive stays, is tried once more at the next start and then left to the player.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SharedArchive_IsKeptAfterAFailure()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                var path = ShareArchive("Broken.zip");
+                File.WriteAllText(path, "not an archive");
+                ChartImporter.AddSharedArchive(path);
+
+                Assert.That(await ImportQueuedAsync(), Is.EqualTo(new[] { "MAJTEXT_IMPORT_FAILED".i18n("Broken.zip"), "MAJTEXT_IMPORT_RETRY".i18n() }));
+                Assert.That(File.ReadAllText(path), Is.EqualTo("not an archive"));
+
+                ChartImporter.QueueInterruptedImports();
+                Assert.That(QueueCount(), Is.EqualTo(1));
+                Assert.That(GameFolder(ChartImporter.FailedDirectoryName)!.FindFile("Broken.zip"), Is.Not.Null, "moved before the try, which may stop the game");
+                Assert.That(await ImportQueuedAsync(), Is.EqualTo(new[] { "MAJTEXT_IMPORT_FAILED".i18n("Broken.zip"), "MAJTEXT_IMPORT_KEPT".i18n(ChartImporter.FailedDirectoryName) }));
+
+                ChartImporter.QueueInterruptedImports();
+                Assert.That(QueueCount(), Is.Zero, "no third try");
+                Assert.That(GameFolder(ChartImporter.FailedDirectoryName)!.FindFile("Broken.zip")!.ReadAllText(), Is.EqualTo("not an archive"));
+            });
+        }
+
+        /// <summary>Checks that an import that was stopped in the middle is completed at the next start, without second copies.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SharedArchive_CompletesAnInterruptedImport()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                ShareArchive("Pack.zip",
+                    ("A/maidata.txt", ChartFixture.CreateMaidata("A")), ("A/track.mp3", "a"),
+                    ("B/maidata.txt", ChartFixture.CreateMaidata("B")), ("B/track.mp3", "b"),
+                    ("C/maidata.txt", ChartFixture.CreateMaidata("C")), ("C/track.mp3", "c"));
+                // The first chart is imported, the second one was being copied. There is another chart named C.
+                var first = _importRoot.CreateDirectory("A");
+                first.CreateFile("maidata.txt").WriteAllText(ChartFixture.CreateMaidata("A"));
+                first.CreateFile("track.mp3").WriteAllText("a");
+                _importRoot.CreateDirectory(".importing").CreateFile("maidata.txt").WriteAllText("half");
+                _importRoot.CreateDirectory("C").CreateFile("track.mp3").WriteAllText("another one");
+
+                ChartImporter.QueueInterruptedImports();
+                Assert.That(await ImportQueuedAsync(), Is.Empty);
+
+                Assert.That(_importRoot.EnumerateEntries().Select(x => x.Name), Is.EquivalentTo(new[] { "A", "B", "C", "C (1)" }));
+                Assert.That(_importRoot.FindDirectory("B")!.FindFile("track.mp3")!.ReadAllText(), Is.EqualTo("b"));
+                Assert.That(_importRoot.FindDirectory("C")!.FindFile("track.mp3")!.ReadAllText(), Is.EqualTo("another one"));
+                Assert.That(GameFolder(ChartImporter.QueueDirectoryName), Is.Null);
+                Assert.That(GameFolder(ChartImporter.FailedDirectoryName), Is.Null);
+            });
+        }
+
+        /// <summary>Checks that an archive without a chart is left to the player at once.</summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SharedArchive_WithoutAChartIsKept()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                ChartImporter.AddSharedArchive(ShareArchive("Notes.zip", ("readme.txt", "x")));
+
+                Assert.That(await ImportQueuedAsync(), Is.EqualTo(new[] { "MAJTEXT_IMPORT_NO_CHART".i18n("Notes.zip"), "MAJTEXT_IMPORT_KEPT".i18n(ChartImporter.FailedDirectoryName) }));
+
+                Assert.That(GameFolder(ChartImporter.QueueDirectoryName), Is.Null);
+                Assert.That(GameFolder(ChartImporter.FailedDirectoryName)!.FindFile("Notes.zip"), Is.Not.Null);
+                ChartImporter.QueueInterruptedImports();
+                Assert.That(QueueCount(), Is.Zero);
+            });
+        }
+
+        /// <summary>Checks that a file of the player is never deleted, and a copy of one always.</summary>
+        /// <param name="isReadable">Whether the archive can be imported.</param>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator Import_KeepsFilesOfThePlayerAndDeletesCopies([Values] bool isReadable)
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                var paths = new[] { "Own.zip", "Copy.zip" }.Select(name =>
+                {
+                    var path = CreateArchive(name, ("maidata.txt", ChartFixture.CreateMaidata("Song")), ("track.mp3", "audio")).Location;
+                    if (!isReadable)
+                    {
+                        File.WriteAllText(path, "not an archive");
+                    }
+                    return path;
+                }).ToArray();
+                ChartImporter.AddImportTask(paths[0]);
+                ChartImporter.AddSharedArchive(paths[1]);
+
+                Assert.That((await ImportQueuedAsync()).Length, Is.EqualTo(isReadable ? 0 : 2));
+
+                Assert.That(File.Exists(paths[0]), Is.True);
+                Assert.That(File.Exists(paths[1]), Is.False);
             });
         }
 
