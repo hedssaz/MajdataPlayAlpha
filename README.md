@@ -2,16 +2,22 @@
 
 ## 这个 fork
 
-在 Jian04 的 [MajdataPlayAlpha](https://github.com/Jian04/MajdataPlayAlpha) 上加了 Mac（Apple Silicon）和 iPad、iPhone 的支持。
+在 Jian04 的 [MajdataPlayAlpha](https://github.com/Jian04/MajdataPlayAlpha) 上接着改的。
 
-- 横屏竖屏都能玩，横屏时信息栏在右边，可以收起来
+### Mac 版
+
+支持 Apple Silicon。需要 Unity 6 和 Mac 平台组件，运行 `MacOS/build.sh`。
+
+### 新功能
+
+- 平板横屏竖屏都能铺满，横屏时信息栏在右边，可以收起来
 - 暂停按钮。继续时倒回一点再开始，暂停过的成绩单独存，带 `*`
 - 判定松紧：街机、触屏优化、宽松、自定义
-- 划过的星星可以缩着淡掉，在显示设定里开，默认关
+- 星星缩入动画：划过的箭头缩着淡掉，在显示设定里开，默认关
 
-编译需要 Unity 6 和对应平台的组件。Mac 版运行 `MacOS/build.sh`，iPad 版运行 `iOS/build.sh`。编出来的 ipa 没有签名，要自己签。
+iPad 版用 `iOS/build.sh` 编，出来的 ipa 没有签名，要自己签。iPad 上实际玩过，iPhone 没试过。
 
-iPad 上实际玩过，iPhone 没试过。
+## 原版说明
 
 基于 [TeamMajdata/MajdataPlay 2.1.5](https://github.com/TeamMajdata/MajdataPlay/commit/d2189b0ee67413db09ff0cf4e451f984aed538d6)，支持 MajdataViewAlpha 0.6.0 至 0.6.2 谱面语法。程序版本为 **0.6.2 (2.1.5)**，沿用 MajPlay 的输入、判定与计分。
 
@@ -30,6 +36,7 @@ iPad 上实际玩过，iPhone 没试过。
 - [TeamMajdata/MajdataPlay](https://github.com/TeamMajdata/MajdataPlay)：原生播放器、Mine / SlideCode、输入、判定与计分。
 - [MajdataViewAlpha](https://github.com/Jian04/MajdataViewAlpha)：Alpha 语法、轨迹与显示算法。
 - [Phira-Pro](https://github.com/Phira-Pro/Phira-Pro)：噪域合成算法和参考素材。
+- [AquaMai](https://github.com/MuNET-OSS/AquaMai)：星星缩入动画的效果，代码另写。
 
 遵循 GPL-3.0，保留上游授权与素材来源。
 
