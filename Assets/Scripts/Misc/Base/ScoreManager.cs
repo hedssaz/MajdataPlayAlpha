@@ -153,8 +153,8 @@ namespace MajdataPlay
 
         /// <summary>Gets the account's score of a signed-in player for an online chart, otherwise the local one.</summary>
         /// <remarks>
-        /// Plays with larger touch areas are never sent to the account, so a local record that owes its best to them is used
-        /// when it is better.
+        /// Some plays are never sent to the account: those with larger touch areas and those without a connection. So the
+        /// better of both scores is used.
         /// </remarks>
         private static MaiScore GetNormalScore(ISongDetail song, string hash)
         {
@@ -164,7 +164,7 @@ namespace MajdataPlay
                 return GetOrCreate(s_buckets, hash);
             }
             var score = GetOrCreate(onlineScores, hash);
-            return s_buckets.TryGetValue(hash, out var local) && (local.Assists & PlayAssists.TouchScreenJudge) != 0 &&
+            return s_buckets.TryGetValue(hash, out var local) && local.PlayCount > 0 &&
                 (score.PlayCount == 0 || local.Acc.DX > score.Acc.DX)
                 ? local
                 : score;

@@ -504,11 +504,11 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             }
         }
 
-        /// <summary>Checks that the arcade score of a signed-in player is the one of the account, in every selected profile.</summary>
+        /// <summary>Checks that the normal score of a signed-in player is the better one of the account and this device, in every selected profile.</summary>
         [TestCase(JudgeProfileOption.Arcade)]
         [TestCase(JudgeProfileOption.TouchScreen)]
         [TestCase(JudgeProfileOption.Mobile)]
-        public void GetProfileScores_ShowsAccountScoresForTheArcade(JudgeProfileOption selected)
+        public void GetProfileScores_ShowsTheBetterOfAccountAndDevice(JudgeProfileOption selected)
         {
             var judge = MajEnv.UserSettings.Judge;
             var profile = judge.JudgeProfile;
@@ -526,7 +526,9 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 judge.JudgeProfile = selected;
                 Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98));
                 Buckets[hash] = Played(98.5);
-                Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98), "an arcade score that the account does not have, as before");
+                Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98.5), "an arcade score that the account does not have");
+                Buckets[hash] = Played(97);
+                Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98));
                 Buckets[hash] = Played(98.5, PlayAssists.TouchScreenJudge);
                 Assert.That(Normal().Score.Acc.DX, Is.EqualTo(98.5), "never sent to the account, but not hidden");
                 Buckets[hash] = Played(97, PlayAssists.TouchScreenJudge);
@@ -871,7 +873,7 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 InsertLegacyScore(metadata.Hash, ChartLevel.Master, 1300, 3, new DateTime(2020, 1, 1));
                 ScoreManager.LoadOnlineScores(endpoint, new[]
                 {
-                    new MajNetAccountSongScore { Hash = metadata.Hash, ChartLevel = MajNetChartLevel.Master, DXScore = 1700 },
+                    new MajNetAccountSongScore { Hash = metadata.Hash, ChartLevel = MajNetChartLevel.Master, DXScore = 1700, Acc = new MajNetAccuracy { DX = 101, Classic = 101 } },
                 });
 
                 await ScoreManager.MigrateLegacyScoresAsync(new ISongDetail[] { played, unplayed });
