@@ -29,6 +29,7 @@ if grep -q 'Shader error' "$log"; then
 fi
 
 rsync -a --delete "$work/Build/MajdataPlayAlpha.app/" "$app/"
+add_licences "$app/Contents/Resources/Licenses" macOS/arm64
 find "$app/Contents/PlugIns" "$app/Contents/Frameworks" \( -name '*.dylib' -o -name '*.bundle' \) -print0 |
     xargs -0 codesign --force --sign - 2>/dev/null
 codesign --force --sign - "$app" 2>/dev/null

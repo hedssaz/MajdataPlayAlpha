@@ -1,5 +1,6 @@
 # Sourced by MacOS/build.sh and iOS/build.sh. Prepares a working copy of the project for an installed editor.
-# In: root (the repository), out (the output directory), work (the working copy). Out: unity (the editor), fetch.
+# In: root (the repository), out (the output directory), work (the working copy). Out: unity (the editor), fetch,
+# add_licences.
 
 # Editor: the version of the project if it is installed, otherwise the newest Unity 6.
 hub=/Applications/Unity/Hub/Editor
@@ -74,3 +75,13 @@ if [[ "$(printf '%s\n' 6000.5 "${unity:h:h:h:h:t}" | sort -V | head -1)" == 6000
     rm "$work/Assets/Plugins/MajdataPlay/UnsafeKit/RefDisposable.cs" \
         "$work/Assets/Plugins/MajdataPlay/UnsafeKit/RefDisposable.cs.meta"
 fi
+
+add_licences() { # <directory in the finished app> <platform in the folder of the ffmpeg libraries>
+    mkdir -p "$1/Components"
+    cp "$root/LICENSE" "$1/LICENSE.txt"
+    cp -R "$root/Licenses/" "$1"
+    (cd "$root" && find Assets/Packages Assets/Plugins ThirdParty -type f \
+        \( -iname 'licen[cs]e*' -o -iname '*.licen[cs]e.txt' -o -iname 'copying.*' -o -iname '*notice*' \) \
+        ! -name '*.meta' ! -name '*.cs' \( ! -path '*/FFmpeg/Native/*' -o -path "*/FFmpeg/Native/$2/*" \) |
+        cpio -pdm --quiet "$1/Components")
+}

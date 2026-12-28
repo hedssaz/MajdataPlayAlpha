@@ -73,5 +73,8 @@ nice -n 15 bash "$root/Tools/Build/build_ios_ipa.sh" "$xcode" "$out" > "$out/bui
     exit 1
 }
 mv "$out"/MajdataPlayAlpha-alpha.*-unsigned.ipa "$ipa"
+add_licences "$out/licences/Payload/MajdataPlayAlpha.app/Licenses" iOS
+(cd "$out/licences" && zip -qr "$ipa" Payload)
+rm -r "$out/licences"
 echo "Built $ipa"
 echo "Xcode project: $xcode/Unity-iPhone.xcodeproj"
