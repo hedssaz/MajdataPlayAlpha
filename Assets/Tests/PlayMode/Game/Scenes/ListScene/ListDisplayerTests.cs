@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using MajdataPlay.i18n;
 using MajdataPlay.Net;
 using MajdataPlay.Net.Models;
@@ -133,6 +134,13 @@ namespace MajdataPlay.Tests.Game.Scenes.PlayMode.ListScene
             judge.JudgeProfile = JudgeProfileOption.Arcade;
             displayer.SetScore(ScoredSong("majtest-score-profiles-2", ChartLevel.Basic, 1, 97), ChartLevel.Basic);
             Assert.That((Find("Profile")!.enabled, Find("OtherProfiles")!.enabled), Is.EqualTo((false, false)));
+
+            var buckets = PrivateMember.GetStaticField<Dictionary<string, MaiScore>>(typeof(ScoreManager), "s_buckets");
+            var hash = ScoredSong("majtest-score-profiles-2", ChartLevel.Basic, 1, 97).GetLevelHash(ChartLevel.Basic);
+            buckets[hash + ScoreManager.AssistedKeySuffix] = new MaiScore { PlayCount = 1, Acc = new Accurate { DX = 98 }, Assists = PlayAssists.Paused };
+            displayer.SetScore(ScoredSong("majtest-score-profiles-2", ChartLevel.Basic, 1, 97), ChartLevel.Basic);
+            Assert.That(Find("Profile")!.enabled, Is.False);
+            Assert.That((Find("OtherProfiles")!.enabled, Find("OtherProfiles")!.text), Is.EqualTo((true, $"{normalName} {98:F4}%*")), "a better paused play");
         }
 
         /// <summary>Creates an active user info displayer.</summary>

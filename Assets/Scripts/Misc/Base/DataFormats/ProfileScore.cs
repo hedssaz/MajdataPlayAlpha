@@ -24,14 +24,14 @@ namespace MajdataPlay
         /// </summary>
         public ProfileScore Main { get; init; }
 
-        /// <summary>Gets the profiles with a score except that of <see cref="Main"/>.</summary>
+        /// <summary>Gets the other scores. A profile is here a second time when its best paused play is better than the others.</summary>
         public IReadOnlyList<ProfileScore> Others { get; init; }
 
         /// <summary>Gets whether <see cref="Main"/> must be named. The normal score only is when another profile is selected.</summary>
         public bool IsMainNamed { get; init; }
 
         /// <summary>Selects what is shown.</summary>
-        /// <param name="scores">The profiles that have a score.</param>
+        /// <param name="scores">The scores of the profiles. A better paused play comes right after the other score of its profile.</param>
         /// <param name="selected">The selected profile, which is the arcade for all that count for the normal score.</param>
         /// <param name="isClassic">Whether the classic achievements are shown.</param>
         /// <param name="empty">The score to show when there is none.</param>
@@ -50,7 +50,8 @@ namespace MajdataPlay
                 index = 0;
                 for (var i = 1; i < scores.Count; i++)
                 {
-                    if (AchievementOf(scores[i]) > AchievementOf(scores[index]))
+                    if (scores[i].Profile != scores[i - 1].Profile &&
+                        AchievementOf(scores[i].Score, isClassic) > AchievementOf(scores[index].Score, isClassic))
                     {
                         index = i;
                     }
@@ -64,8 +65,9 @@ namespace MajdataPlay
                 Others = scores,
                 IsMainNamed = main.Profile != JudgeProfileOption.Arcade || selected != JudgeProfileOption.Arcade
             };
-
-            double AchievementOf(ProfileScore x) => isClassic ? x.Score.Acc.Classic : x.Score.Acc.DX;
         }
+
+        /// <summary>Gets the achievement that the player sees.</summary>
+        internal static double AchievementOf(MaiScore score, bool isClassic) => isClassic ? score.Acc.Classic : score.Acc.DX;
     }
 }

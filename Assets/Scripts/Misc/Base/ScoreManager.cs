@@ -187,6 +187,7 @@ namespace MajdataPlay
         {
             var empty = GetScore(song, level);
             var judge = MajEnv.UserSettings?.Judge;
+            var isClassic = judge?.Mode == JudgeModeOption.Classic;
             var scores = new List<ProfileScore>();
             var hash = song.GetLevelHash(level);
             if (!string.IsNullOrEmpty(hash))
@@ -197,16 +198,22 @@ namespace MajdataPlay
                     {
                         var key = GetRecordKey(hash, assists);
                         var score = assists == PlayAssists.None ? GetNormalScore(song, hash) : s_buckets.GetValueOrDefault(key);
-                        if (score is { PlayCount: > 0 } ||
-                            (s_buckets.TryGetValue(key + AssistedKeySuffix, out score) && score.PlayCount > 0))
+                        var isPlayed = score is { PlayCount: > 0 };
+                        if (isPlayed)
                         {
-                            scores.Add(new ProfileScore { Profile = profile, Score = score });
+                            scores.Add(new ProfileScore { Profile = profile, Score = score! });
+                        }
+                        // The best paused play follows when it is better, or when there is no other.
+                        if (s_buckets.TryGetValue(key + AssistedKeySuffix, out var paused) && paused.PlayCount > 0 &&
+                            (!isPlayed || ProfileScores.AchievementOf(paused, isClassic) > ProfileScores.AchievementOf(score!, isClassic)))
+                        {
+                            scores.Add(new ProfileScore { Profile = profile, Score = paused });
                         }
                     }
                 }
             }
             var selected = judge is null || JudgeRules.GetAssist(judge).IsNormalScore() ? JudgeProfileOption.Arcade : judge.JudgeProfile;
-            return ProfileScores.Create(scores, selected, judge?.Mode == JudgeModeOption.Classic, empty);
+            return ProfileScores.Create(scores, selected, isClassic, empty);
         }
 
         /// <summary>Gets the identity of a record.</summary>

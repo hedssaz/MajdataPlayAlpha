@@ -504,6 +504,41 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             }
         }
 
+        /// <summary>Checks that the best paused play is shown beside a score that is not as good.</summary>
+        [Test]
+        public void GetProfileScores_ShowsABetterPausedPlay()
+        {
+            var judge = MajEnv.UserSettings.Judge;
+            var (profile, mode) = (judge.JudgeProfile, judge.Mode);
+            var hash = new string('f', 64);
+            var song = new FakeSongDetail("better-paused") { LevelHashValues = new string?[] { hash } };
+            Buckets[hash] = Played(95);
+            Buckets[hash + ScoreManager.AssistedKeySuffix] = Played(97, PlayAssists.Paused);
+            try
+            {
+                judge.Mode = JudgeModeOption.Modern;
+                foreach (var selected in new[] { JudgeProfileOption.Arcade, JudgeProfileOption.TouchScreen, JudgeProfileOption.Mobile })
+                {
+                    judge.JudgeProfile = selected;
+                    var shown = ScoreManager.GetProfileScores(song, ChartLevel.Easy);
+                    Assert.That((shown.Main.Score.Acc.DX, shown.Main.Score.Assists), Is.EqualTo((95d, PlayAssists.None)), "the big score stays");
+                    Assert.That(shown.Others.Count, Is.EqualTo(1));
+                    Assert.That((shown.Others[0].Profile, shown.Others[0].Score.Acc.DX, shown.Others[0].Score.Assists),
+                        Is.EqualTo((JudgeProfileOption.Arcade, 97d, PlayAssists.Paused)));
+                }
+
+                judge.Mode = JudgeModeOption.Classic;
+                Assert.That(ScoreManager.GetProfileScores(song, ChartLevel.Easy).Others, Is.Empty, "not better by the shown achievement");
+                judge.Mode = JudgeModeOption.Modern;
+                Buckets[hash] = Played(97);
+                Assert.That(ScoreManager.GetProfileScores(song, ChartLevel.Easy).Others, Is.Empty, "not better");
+            }
+            finally
+            {
+                (judge.JudgeProfile, judge.Mode) = (profile, mode);
+            }
+        }
+
         /// <summary>Checks that the normal score of a signed-in player is the better one of the account and this device, in every selected profile.</summary>
         [TestCase(JudgeProfileOption.Arcade)]
         [TestCase(JudgeProfileOption.TouchScreen)]
