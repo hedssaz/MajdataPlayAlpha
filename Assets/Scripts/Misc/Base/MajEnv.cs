@@ -744,18 +744,25 @@ namespace MajdataPlay
         /// <remarks>The legacy keys are migrated by <see cref="SettingMigration"/>; the files themselves are rewritten by the next save.</remarks>
         /// <param name="userJson">The text of settings.json, or null when the file does not exist.</param>
         /// <param name="systemJson">The text of system-settings.json, or null when the file does not exist.</param>
+        /// <param name="missingUser">The settings whose values are used for items that the user document does not have, or null for the defaults.</param>
         /// <returns>
         /// The user and system settings; defaults for a file that does not exist, and null for a text that is empty or
         /// the JSON literal null.
         /// </returns>
         /// <exception cref="JsonException">A text is not a JSON object, or holds a value that cannot be read.</exception>
-        public static (UserSetting? User, SystemSetting? System) DeserializeSettings(string? userJson, string? systemJson)
+        public static (UserSetting? User, SystemSetting? System) DeserializeSettings(string? userJson, string? systemJson, UserSetting? missingUser = null)
         {
             var userDocument = userJson is null ? new JObject() : ParseSettingsDocument(userJson, UserSettingsFileName);
             var systemDocument = systemJson is null ? new JObject() : ParseSettingsDocument(systemJson, SystemSettingsFileName);
             // CreateDefault matches the serializer JsonConvert uses, so the documents read like the file texts.
             var serializer = JsonSerializer.CreateDefault(UserJsonReaderOption);
             SettingMigration.Migrate(userDocument ?? new JObject(), systemDocument ?? new JObject(), serializer);
+            if (userDocument is not null && missingUser is not null)
+            {
+                var values = JObject.FromObject(missingUser, serializer);
+                values.Merge(userDocument, new JsonMergeSettings { MergeArrayHandling = MergeArrayHandling.Replace });
+                userDocument = values;
+            }
             return (userDocument?.ToObject<UserSetting>(serializer), systemDocument?.ToObject<SystemSetting>(serializer));
         }
         private static void ReadiOSNativeSettings()
@@ -1213,8 +1220,9 @@ namespace MajdataPlay
         /// <summary>Reads a user settings document of an account, upgrading the layout of older versions first.</summary>
         /// <param name="json">The document text received from the account.</param>
         /// <param name="settings">The settings the document holds, or null when it holds none.</param>
+        /// <param name="missing">The settings whose values are used for items that the document does not have, or null for the defaults.</param>
         /// <returns>Whether the document holds settings, holds none, or cannot be read.</returns>
-        internal static UserSettingReadResult ReadUserSettings(string json, out UserSetting? settings)
+        internal static UserSettingReadResult ReadUserSettings(string json, out UserSetting? settings, UserSetting? missing = null)
         {
             settings = null;
             if (string.IsNullOrWhiteSpace(json) || IsEmptySettingsDocument(json))
@@ -1224,7 +1232,7 @@ namespace MajdataPlay
             try
             {
                 // The document of an account holds user settings only, so the system document stays empty.
-                var (user, _) = DeserializeSettings(json, null);
+                var (user, _) = DeserializeSettings(json, null, missing);
                 if (user is null)
                 {
                     return UserSettingReadResult.Empty;

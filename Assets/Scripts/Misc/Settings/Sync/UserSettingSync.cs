@@ -71,7 +71,8 @@ namespace MajdataPlay.Settings.Sync
         /// </returns>
         /// <remarks>
         /// A copy that cannot be fetched falls back to the local settings for this session. A copy that is missing or
-        /// unreadable is repaired by uploading the settings in memory, so the account never keeps a broken document.
+        /// unreadable is repaired by uploading the settings in memory, so the account never keeps a broken document. Items
+        /// that the copy does not have keep their local values.
         /// </remarks>
         internal static async ValueTask<UserSettingAttachResult> AttachAsync(ApiEndpoint endpoint, CancellationToken token = default)
         {
@@ -102,7 +103,8 @@ namespace MajdataPlay.Settings.Sync
                 return UserSettingAttachResult.Degraded;
             }
 
-            var result = MajEnv.ReadUserSettings(raw, out var settings);
+            // The document may come from another version of the game, which does not know all items.
+            var result = MajEnv.ReadUserSettings(raw, out var settings, MajEnv.UserSettings);
             if (result is UserSettingReadResult.Ok && settings is not null)
             {
                 await MajEnv.ApplyUserSettingsAsync(settings, UserSettingSource.Remote, owner);

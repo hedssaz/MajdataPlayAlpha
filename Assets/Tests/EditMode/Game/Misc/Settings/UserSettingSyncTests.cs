@@ -77,6 +77,32 @@ namespace MajdataPlay.Tests.Game.Misc.Settings
             Assert.That(MajEnv.UserSettingOwner, Is.SameAs(_primary));
         }
 
+        /// <summary>
+        /// Checks that items which the copy of the account does not have keep their local values, also when that copy has the
+        /// layout of an older version.
+        /// </summary>
+        [Test]
+        public void Attach_KeepsLocalValuesOfMissingItems()
+        {
+            InitLocalSettings(8.5f);
+            var local = MajEnv.UserSettings;
+            local.Judge.JudgeProfile = JudgeProfileOption.Custom;
+            local.Judge.TouchCircles = 1.5f;
+            local.Judge.OuterJudgeDistance = 0.25f;
+            local.Judge.InnerJudgeDistance = 0.75f;
+            local.Display.SlideShrinkAnimation = true;
+            _api.FetchResult = "{\"Game\":{\"TapSpeed\":9.5},\"Judge\":{\"Mode\":\"Classic\"},\"Display\":{\"OuterJudgeDistance\":0.5}}";
+
+            Assert.That(Attach(_primary), Is.EqualTo(UserSettingAttachResult.Attached));
+
+            var settings = MajEnv.UserSettings;
+            Assert.That((settings.Game.TapSpeed, settings.Judge.Mode, settings.Judge.OuterJudgeDistance),
+                Is.EqualTo((9.5f, JudgeModeOption.Classic, 0.5f)), "from the account");
+            Assert.That((settings.Judge.JudgeProfile, settings.Judge.TouchCircles, settings.Judge.InnerJudgeDistance, settings.Display.SlideShrinkAnimation),
+                Is.EqualTo((JudgeProfileOption.Custom, 1.5f, 0.75f, true)), "from this device");
+            Assert.That(settings, Is.Not.SameAs(local));
+        }
+
         /// <summary>Checks that an account without settings receives the local settings, which then become its copy.</summary>
         [Test]
         public void Attach_WhenTheAccountIsEmpty_UploadsTheLocalCopy()
