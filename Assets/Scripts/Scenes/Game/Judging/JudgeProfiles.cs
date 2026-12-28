@@ -39,8 +39,9 @@ namespace MajdataPlay.Scenes.Game.Judging
 
         public bool IsArcade => IsSameAs(JudgeProfiles.Arcade);
 
-        /// <summary>Whether everything about time and scoring is as in the arcade profile, whatever the areas are.</summary>
-        public bool HasArcadeTimes => !SlideWindow && !SlideDistance && !SlideIntoKeys && !HoldReleases;
+        /// <summary>Whether nothing but the size of the touch areas is easier than in the arcade profile.</summary>
+        public bool HasOnlyLargerAreas => !SlideWindow && !SlideDistance && !SlideIntoKeys && !HoldReleases &&
+            !SlideAnyFinger && SlideAreasAhead <= JudgeProfiles.ArcadeSlideAreasAhead;
 
         public bool IsSameAs(JudgeRules other) =>
             SlideWindow == other.SlideWindow && SlideDistance == other.SlideDistance &&
@@ -81,7 +82,7 @@ namespace MajdataPlay.Scenes.Game.Judging
         {
             JudgeProfileOption.TouchScreen => PlayAssists.TouchScreenJudge,
             JudgeProfileOption.Mobile => PlayAssists.MobileJudge,
-            JudgeProfileOption.Custom when From(options).HasArcadeTimes => PlayAssists.CustomJudge | PlayAssists.TouchScreenJudge,
+            JudgeProfileOption.Custom when From(options).HasOnlyLargerAreas => PlayAssists.CustomJudge | PlayAssists.TouchScreenJudge,
             JudgeProfileOption.Custom => PlayAssists.CustomJudge,
             _ => PlayAssists.None
         };

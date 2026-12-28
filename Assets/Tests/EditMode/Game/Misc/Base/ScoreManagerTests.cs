@@ -11,6 +11,7 @@ using MajdataPlay.IO.Storage;
 using MajdataPlay.Net;
 using MajdataPlay.Net.Models;
 using MajdataPlay.Scenes.Game;
+using MajdataPlay.Scenes.Game.Judging;
 using MajdataPlay.Scenes.Game.Notes;
 using MajdataPlay.Settings;
 using MajdataPlay.Tests;
@@ -323,7 +324,7 @@ namespace MajdataPlay.Tests.Game.Misc.Base
                 void Check()
                 {
                     judge.JudgeValues = JudgeProfileOption.TouchScreen;
-                    judge.SlideAreasAhead = 3;
+                    judge.TouchCircles = 2f;
                     foreach (var profile in new[] { JudgeProfileOption.Arcade, JudgeProfileOption.TouchScreen, JudgeProfileOption.Custom })
                     {
                         judge.JudgeProfile = profile;
@@ -470,6 +471,36 @@ namespace MajdataPlay.Tests.Game.Misc.Base
             finally
             {
                 (judge.JudgeProfile, judge.Mode) = (profile, mode);
+            }
+        }
+
+        /// <summary>Checks that custom rules count for the normal score only when nothing but the size of the areas is different.</summary>
+        [Test]
+        public void GetAssist_CustomRulesCountAsNormalWithLargerAreasOnly()
+        {
+            var judge = new JudgeOptions();
+            foreach (var change in new Action[]
+            {
+                () => judge.TouchCircles = 2f, () => judge.SlideCircles = 1.5f, () => judge.KeysByDirection = true, () => judge.SlideAreasAhead = 0
+            })
+            {
+                Assert.That(IsNormal(change), Is.True);
+            }
+            foreach (var change in new Action[]
+            {
+                () => judge.SlideAreasAhead = 2, () => judge.SlideAnyFinger = true, () => judge.SlideWindow = true,
+                () => judge.SlideDistance = true, () => judge.SlideIntoKeys = true, () => judge.HoldReleases = true
+            })
+            {
+                Assert.That(IsNormal(change), Is.False);
+            }
+
+            bool IsNormal(Action change)
+            {
+                judge.JudgeValues = JudgeProfileOption.TouchScreen;
+                judge.JudgeProfile = JudgeProfileOption.Custom;
+                change();
+                return JudgeRules.GetAssist(judge).IsNormalScore();
             }
         }
 

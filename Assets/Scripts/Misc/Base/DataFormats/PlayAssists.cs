@@ -18,7 +18,7 @@ namespace MajdataPlay
         /// <summary>Judge rules set by the player.</summary>
         CustomJudge = 4,
         /// <summary>
-        /// Other touch areas with the windows and scoring of the arcade. Together with <see cref="CustomJudge"/>, the areas
+        /// Larger touch areas, everything else as in the arcade. Together with <see cref="CustomJudge"/>, the areas
         /// were set by the player.
         /// </summary>
         TouchScreenJudge = 8
@@ -26,7 +26,7 @@ namespace MajdataPlay
 
     internal static class PlayAssistsExtensions
     {
-        /// <summary>Whether the times and the scoring were those of the arcade, so that the play counts for its record.</summary>
+        /// <summary>Whether nothing but the size of the touch areas was easier than in the arcade, so that the play counts for its record.</summary>
         public static bool IsNormalScore(this PlayAssists assists) =>
             (assists & PlayAssists.MobileJudge) == 0 && (assists & (PlayAssists.CustomJudge | PlayAssists.TouchScreenJudge)) != PlayAssists.CustomJudge;
     }
