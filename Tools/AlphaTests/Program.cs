@@ -180,7 +180,7 @@ static class Program
         Assert(fading.gradient, "Fade-out reverted soft vignette to a hard cut");
         var replaySoft = softFade.Evaluate(.5f, out var replay);
         Assert(replay.gradient && replaySoft == .5f, "Vignette gradient lost after seeking");
-        foreach (var raw in new[] { "1`2`3", "E1h[8:1]", "B1hfx[4:1]", "1?-5[4:1]", "1!-5[4:1]", "1?w5[4:1]", "1!w5[4:1]" })
+        foreach (var raw in new[] { "1`2`3", "E1h[8:1]", "B1hfx[4:1]", "C1", "C2f", "C1xh[8:1]", "1?-5[4:1]", "1!-5[4:1]", "1?w5[4:1]", "1!w5[4:1]" })
         {
             var source = "(120){4}" + raw + ",";
             var native = SimaiParser.ParseChart(source);

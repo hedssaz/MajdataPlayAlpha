@@ -26,7 +26,7 @@ namespace MajdataPlay.Alpha
     internal static class AlphaChartCompatibility
     {
         static readonly Regex Ring = new(@"^[1-8](?:[bxmcf!@$?]|h(?:\[[0-9eE.:#+\-]+\])?)*$", RegexOptions.CultureInvariant);
-        static readonly Regex Touch = new(@"^(?:[ABDE][1-8]|C)(?:[bxfmc]|h(?:\[[0-9eE.:#+\-]+\])?)*$", RegexOptions.CultureInvariant);
+        static readonly Regex Touch = new(@"^(?:[ABDE][1-8]|C[12]?)(?:[bxfmc]|h(?:\[[0-9eE.:#+\-]+\])?)*$", RegexOptions.CultureInvariant);
         static readonly Regex Slide = new(@"^[1-8][0-9ebmxcf!@$?h\-^v<>Vpqs zwABC EPQK*\[\]:.# +]+$", RegexOptions.CultureInvariant);
 
         // Keep delimiters, timing directives and source offsets intact. Unknown note
